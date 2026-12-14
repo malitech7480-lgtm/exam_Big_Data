@@ -39,5 +39,7 @@
 - **Déploiement public non finalisé** : aucun accès authentifié à Streamlit Community Cloud,
   Render, Railway, Fly, Heroku ou Vercel. Les fichiers `Dockerfile`, `render.yaml` et `Procfile`
   sont préparés ; une connexion au compte d’hébergement reste nécessaire.
+- **URL de démonstration temporaire (cloudflared)** : `https://flashing-icon-advertisers-achievement.trycloudflare.com/`
+  (test public de connexion admin réussi ; URL non permanente, ne pas considérer comme livraison).
 - Connectivité FreeDB depuis certains hébergeurs à confirmer (le port MySQL doit être joignable).
 - Ne jamais committer `.env`, `.streamlit/secrets.toml`, sauvegardes ou tokens.

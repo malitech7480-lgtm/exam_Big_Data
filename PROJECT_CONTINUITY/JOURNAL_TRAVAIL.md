@@ -40,4 +40,5 @@ tags: []
   poussé sur `origin/main` après ré-authentification GitHub (`gh auth login`).
 - **Vérifications** : aucun secret dans les fichiers indexés ; `.env` et `secrets.toml` restent ignorés.
 - **URL publique** : non fournie par un hébergeur ; les tunnels temporaires gratuits se sont révélés
-  non fiables (interstitiels/throttling). T13 reste bloquée sans accès à un compte d’hébergement.
+  non fiables (interstitiels/throttling). Un tunnel cloudflared temporaire a permis un test public
+  de connexion admin ; URL non permanente. T13 reste bloquée sans accès à un compte d’hébergement.

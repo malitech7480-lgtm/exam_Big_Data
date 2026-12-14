@@ -22,6 +22,8 @@
 ### Dernier état publié
 - Commit `96de557` sur `origin/main` (2026-12-14).
 - Aucune URL publique permanente : T13 bloquée sans accès au compte d’hébergement.
+- URL de démonstration temporaire (cloudflared) : `https://flashing-icon-advertisers-achievement.trycloudflare.com/`
+  (connexion admin testée ; non permanente).
 
 ### Commandes utiles
 ```bash
