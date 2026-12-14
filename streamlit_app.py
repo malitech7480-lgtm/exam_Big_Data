@@ -235,10 +235,13 @@ def require_login() -> None:
 def login_view() -> None:
     left, center, right = st.columns([1, 1.4, 1])
     with center:
-        st.markdown("## Connexion")
-        st.caption(
-            "Plateforme nationale de gestion des projets, tâches et activités — "
-            "Institution publique & ONG (BD1, M1 IA DIT)."
+        st.markdown(
+            """<div class="login-brand">
+                <div class="logo">GP</div>
+                <h2>Gestion Projets</h2>
+                <p>Plateforme nationale de gestion des projets, tâches et activités</p>
+            </div>""",
+            unsafe_allow_html=True,
         )
         with st.form("login_form"):
             email = st.text_input("Email", autocomplete="username")
@@ -326,9 +329,11 @@ def logout() -> None:
 def page_dashboard() -> None:
     uid = current_uid()
     st.title("Tableau de bord")
-    st.caption(
-        f"{st.session_state.user_prenom} {st.session_state.user_nom} — rôle : "
-        f"{st.session_state.user_role}"
+    st.markdown(
+        f"""<div class="hero" style="margin-top:-8px;">
+            <p style="font-size:1.05rem;margin:0;">Bienvenue, {st.session_state.user_prenom} {st.session_state.user_nom} — vue d'ensemble de vos projets et activités.</p>
+        </div>""",
+        unsafe_allow_html=True,
     )
     db = get_session()
     try:
@@ -390,12 +395,16 @@ def page_dashboard() -> None:
     finally:
         db.close()
 
-    c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("Mes organisations", n_orgs)
-    c2.metric("Projets visibles", n_projects)
-    c3.metric("Tâches visibles", n_tasks)
-    c4.metric("Tâches assignées", mine)
-    c5.metric("Notifications non lues", n_notifs)
+    st.markdown(
+        '<div class="kpi-grid">'
+        + kpi_card("Mes organisations", str(n_orgs), "organisations rattachées")
+        + kpi_card("Projets visibles", str(n_projects), "périmètre de vos organisations")
+        + kpi_card("Tâches visibles", str(n_tasks), "tâches dans votre périmètre")
+        + kpi_card("Mes tâches à faire", str(mine), "assignées, non terminées")
+        + kpi_card("Notifications non lues", str(int(n_notifs)), "à traiter")
+        + '</div>',
+        unsafe_allow_html=True,
+    )
     st.caption(f"Tâches en retard dans mon périmètre : **{n_late}**")
 
     st.subheader("Projets récents")
