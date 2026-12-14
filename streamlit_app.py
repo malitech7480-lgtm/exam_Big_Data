@@ -535,13 +535,15 @@ def page_organisations() -> None:
     if not orgs:
         st.info("Aucune organisation.")
         return
-    total_users = len(users)
-    actifs = sum(1 for u in users if int(u[6] or 0) == 1)
-    admins = sum(1 for u in users if u[5] == "ADMIN")
-    m1,m2,m3 = st.columns(3)
-    m1.metric("Utilisateurs", total_users)
-    m2.metric("Actifs", actifs)
-    m3.metric("Administrateurs", admins)
+    total = len(orgs)
+    n_equipes = sum(int(o[6] or 0) for o in orgs)
+    n_ong = sum(1 for o in orgs if o[2] == "ONG")
+    n_inst = sum(1 for o in orgs if o[2] == "INSTITUTION_PUBLIQUE")
+    m1,m2,m3,m4 = st.columns(4)
+    m1.metric("Organisations", total)
+    m2.metric("Équipes rattachées", n_equipes)
+    m3.metric("Institutions publiques", n_inst)
+    m4.metric("ONG", n_ong)
     st.dataframe(
         [
             {
@@ -929,6 +931,15 @@ def page_projets() -> None:
         db.close()
 
     if projets:
+        total = len(projets)
+        en_cours = sum(1 for p in projets if p[6] == "EN_COURS")
+        termines = sum(1 for p in projets if p[6] == "TERMINE")
+        en_retard = sum(1 for p in projets if p[6] not in ("TERMINE","ANNULE") and p[5] is not None and str(p[5]) < str(date.today()))
+        m1,m2,m3,m4 = st.columns(4)
+        m1.metric("Projets visibles", total)
+        m2.metric("En cours", en_cours)
+        m3.metric("Terminés", termines)
+        m4.metric("En retard", en_retard)
         f1, f2, f3 = st.columns([1, 1, 2])
         statut_filter = f1.selectbox("Statut", ["TOUS"] + list(svc.PROJECT_STATUS), key="proj_filter_statut")
         prio_filter = f2.selectbox("Priorité", ["TOUS"] + list(svc.PRIORITIES), key="proj_filter_prio")
@@ -956,6 +967,10 @@ def page_projets() -> None:
             ],
             width="stretch",
             hide_index=True,
+            column_config={
+                "ID": st.column_config.NumberColumn("ID", width="small"),
+                "Titre": st.column_config.TextColumn("Titre", width="medium"),
+            },
         )
     else:
         st.info("Aucun projet visible pour votre compte.")
@@ -1254,6 +1269,15 @@ def page_taches() -> None:
         db.close()
 
     if taches:
+        total = len(taches)
+        a_faire = sum(1 for t in taches if t[6] == "A_FAIRE")
+        en_cours = sum(1 for t in taches if t[6] == "EN_COURS")
+        en_retard = sum(1 for t in taches if t[6] != "TERMINE" and t[4] is not None and str(t[4]) < str(date.today()))
+        m1,m2,m3,m4 = st.columns(4)
+        m1.metric("Tâches visibles", total)
+        m2.metric("À faire", a_faire)
+        m3.metric("En cours", en_cours)
+        m4.metric("En retard", en_retard)
         f1, f2, f3 = st.columns([1, 1, 2])
         statut_filter = f1.selectbox("Statut", ["TOUS"] + list(svc.TASK_STATUS), key="task_filter_statut")
         prio_filter = f2.selectbox("Priorité", ["TOUS"] + list(svc.PRIORITIES), key="task_filter_prio")
@@ -1280,6 +1304,11 @@ def page_taches() -> None:
             ],
             width="stretch",
             hide_index=True,
+            column_config={
+                "ID": st.column_config.NumberColumn("ID", width="small"),
+                "Tâche": st.column_config.TextColumn("Tâche", width="medium"),
+                "Avancement %": st.column_config.ProgressColumn("Avancement", min_value=0, max_value=100, format="%.0f%%"),
+            },
         )
     else:
         st.info("Aucune tâche visible.")
@@ -1843,8 +1872,14 @@ def page_notifications() -> None:
     finally:
         db.close()
     if not rows:
-        st.info("Aucune notification.")
+        empty_state("Aucune notification.", "Les notifications liées à vos projets et tâches apparaîtront ici.")
         return
+    total = len(rows)
+    non_lues = sum(1 for r in rows if r[3] == "NON_LU")
+    m1,m2,m3 = st.columns(3)
+    m1.metric("Total", total)
+    m2.metric("Non lues", non_lues)
+    m3.metric("Lues", total - non_lues)
     st.dataframe(
         [
             {
@@ -1858,6 +1893,11 @@ def page_notifications() -> None:
         ],
         width="stretch",
         hide_index=True,
+        column_config={
+            "ID": st.column_config.NumberColumn("ID", width="small"),
+            "Message": st.column_config.TextColumn("Message", width="large"),
+            "Statut": st.column_config.TextColumn("Statut"),
+        },
     )
     unread = [int(r[0]) for r in rows if r[3] == "NON_LU"]
     c1, c2 = st.columns(2)
@@ -1947,6 +1987,13 @@ def page_admin_utilisateurs() -> None:
         st.stop()
     finally:
         db.close()
+    total_users = len(users)
+    actifs = sum(1 for u in users if int(u[6] or 0) == 1)
+    admins = sum(1 for u in users if u[5] == "ADMIN")
+    m1,m2,m3 = st.columns(3)
+    m1.metric("Utilisateurs", total_users)
+    m2.metric("Actifs", actifs)
+    m3.metric("Administrateurs", admins)
     st.dataframe(
         [
             {
@@ -1963,6 +2010,11 @@ def page_admin_utilisateurs() -> None:
         ],
         width="stretch",
         hide_index=True,
+        column_config={
+            "ID": st.column_config.NumberColumn("ID", width="small"),
+            "Actif": st.column_config.CheckboxColumn("Actif", disabled=True),
+            "Rôle": st.column_config.TextColumn("Rôle"),
+        },
     )
 
     st.subheader("Créer un utilisateur")
