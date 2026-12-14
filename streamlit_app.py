@@ -536,6 +536,13 @@ def page_organisations() -> None:
     if not orgs:
         st.info("Aucune organisation.")
         return
+    total_users = len(users)
+    actifs = sum(1 for u in users if int(u[6] or 0) == 1)
+    admins = sum(1 for u in users if u[5] == "ADMIN")
+    m1,m2,m3 = st.columns(3)
+    m1.metric("Utilisateurs", total_users)
+    m2.metric("Actifs", actifs)
+    m3.metric("Administrateurs", admins)
     st.dataframe(
         [
             {
@@ -619,7 +626,7 @@ def page_organisations() -> None:
 # Équipes et membres
 # ---------------------------------------------------------------------------
 def page_equipes() -> None:
-    st.title("Équipes")
+    page_header("Équipes", "Équipes de vos organisations, membres et rattachements.")
     uid = current_uid()
     db = get_session()
     try:
@@ -1564,8 +1571,7 @@ def page_taches() -> None:
 # Activités / commentaires
 # ---------------------------------------------------------------------------
 def page_activites() -> None:
-    st.title("Activités et commentaires")
-    st.caption("Historique des actions par tâche. Les commentaires sont tracés avec auteur et horodatage.")
+    page_header("Activités et commentaires", "Historique des actions et commentaires sur les tâches visibles.")
     db = get_session()
     try:
         tids = visible_task_ids(db)
@@ -1653,11 +1659,7 @@ def page_activites() -> None:
 # Documents
 # ---------------------------------------------------------------------------
 def page_documents() -> None:
-    st.title("Documents")
-    st.caption(
-        "Les fichiers sont stockés dans la base de données (table document_blob) : "
-        "ils restent disponibles après redémarrage ou redéploiement."
-    )
+    page_header("Documents", "Documents liés aux projets et tâches, stockés en base de données pour rester disponibles après redéploiement.")
     uid = current_uid()
     db = get_session()
     try:
@@ -2068,8 +2070,14 @@ PAGES = {
 
 def render_sidebar() -> str:
     with st.sidebar:
-        st.markdown(f"### {st.session_state.user_prenom} {st.session_state.user_nom}")
-        st.caption(f"{st.session_state.user_email} — **{st.session_state.user_role}**")
+        st.markdown(
+            f"""<div style="padding:6px 2px 10px 2px;">
+            <div style="font-size:1.05rem;font-weight:800;color:#111827;">Gestion Projets</div>
+            <div style="font-size:.8rem;color:#6b7280;margin-top:2px;">Plateforme BD1</div>
+            </div>""", unsafe_allow_html=True)
+        st.markdown(f"**{st.session_state.user_prenom} {st.session_state.user_nom}**")
+        st.caption(f"{st.session_state.user_email}")
+        st.markdown(badge_html(st.session_state.user_role), unsafe_allow_html=True)
         db = get_session()
         try:
             org_ids = svc.user_org_ids(db, current_uid())
