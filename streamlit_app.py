@@ -479,8 +479,7 @@ def page_organisations() -> None:
     if not is_admin():
         st.warning("Accès réservé aux administrateurs.")
         return
-    st.title("Organisations")
-    st.caption("Institution publique et ONG partenaires. Suppression refusée si des équipes existent.")
+    page_header("Organisations", "Gestion des organisations, structures et informations de contact. Suppression refusée si des équipes existent.")
 
     with st.expander("Ajouter une organisation", expanded=False):
         with st.form("add_org"):
