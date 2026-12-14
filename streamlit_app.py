@@ -48,6 +48,7 @@ def init_session_state():
         ("user_prenom", ""),
         ("user_role", ""),
         ("user_email", ""),
+        ("org_id", None),
     ]:
         if k not in st.session_state:
             st.session_state[k] = default
@@ -95,6 +96,16 @@ def login_view():
             st.session_state.user_prenom = row[2]
             st.session_state.user_email = row[3]
             st.session_state.user_role = row[5]
+            # Organisation “principale” : première équipe de l'utilisateur si existe
+            org_row = db.execute(
+                text(
+                    "SELECT e.id_organisation FROM equipe_membre em "
+                    "JOIN equipe e ON e.id_equipe = em.id_equipe "
+                    "WHERE em.id_utilisateur = :uid ORDER BY em.date_adhesion LIMIT 1"
+                ),
+                {"uid": st.session_state.user_id},
+            ).fetchone()
+            st.session_state.org_id = int(org_row[0]) if org_row else None
             st.success("Connecté.")
             st.rerun()
         finally:
@@ -144,29 +155,31 @@ def page_dashboard():
 
 
 def page_organisations():
+    if not is_admin():
+        st.warning("Accès réservé aux administrateurs.")
+        return
     st.title("Organisations")
-    if is_admin():
-        with st.expander("Ajouter une organisation"):
-            with st.form("add_org"):
-                nom = st.text_input("Nom *")
-                type_org = st.selectbox("Type", ["ONG", "INSTITUTION_PUBLIQUE"])
-                desc = st.text_area("Description")
-                email = st.text_input("Email")
-                tel = st.text_input("Téléphone")
-                if st.form_submit_button("Créer"):
-                    if not nom.strip():
-                        st.error("Nom obligatoire.")
-                    else:
-                        try:
-                            db_exec(
-                                "INSERT INTO organisation (nom, type_organisation, description, email, telephone) "
-                                "VALUES (:n,:t,:d,:e,:tel)",
-                                {"n": nom.strip(), "t": type_org, "d": desc.strip() or None, "e": email.strip() or None, "tel": tel.strip() or None},
-                            )
-                            st.success("Organisation créée.")
-                            st.rerun()
-                        except Exception as ex:
-                            st.error(f"Erreur : {ex}")
+    with st.expander("Ajouter une organisation"):
+        with st.form("add_org"):
+            nom = st.text_input("Nom *")
+            type_org = st.selectbox("Type", ["ONG", "INSTITUTION_PUBLIQUE"])
+            desc = st.text_area("Description")
+            email = st.text_input("Email")
+            tel = st.text_input("Téléphone")
+            if st.form_submit_button("Créer"):
+                if not nom.strip():
+                    st.error("Nom obligatoire.")
+                else:
+                    try:
+                        db_exec(
+                            "INSERT INTO organisation (nom, type_organisation, description, email, telephone) "
+                            "VALUES (:n,:t,:d,:e,:tel)",
+                            {"n": nom.strip(), "t": type_org, "d": desc.strip() or None, "e": email.strip() or None, "tel": tel.strip() or None},
+                        )
+                        st.success("Organisation créée.")
+                        st.rerun()
+                    except Exception as ex:
+                        st.error(f"Erreur : {ex}")
     db = get_session()
     try:
         rows = db.execute(text("SELECT id_organisation, nom, type_organisation, email, telephone FROM organisation ORDER BY id_organisation DESC")).fetchall()
@@ -287,12 +300,26 @@ def page_projets():
     st.title("Projets")
     db = get_session()
     try:
-        projets = db.execute(
-            text(
-                "SELECT p.id_projet, p.titre, p.statut, p.priorite, p.date_debut, p.date_fin_prevue, e.nom_equipe "
-                "FROM projet p JOIN equipe e ON e.id_equipe = p.id_equipe ORDER BY p.id_projet DESC"
-            )
-        ).fetchall()
+        if is_admin():
+            projets = db.execute(
+                text(
+                    "SELECT p.id_projet, p.titre, p.statut, p.priorite, p.date_debut, p.date_fin_prevue, e.nom_equipe "
+                    "FROM projet p JOIN equipe e ON e.id_equipe = p.id_equipe ORDER BY p.id_projet DESC"
+                )
+            ).fetchall()
+        else:
+            oid = user_org_id()
+            if oid is None:
+                projets = []
+            else:
+                projets = db.execute(
+                    text(
+                        "SELECT p.id_projet, p.titre, p.statut, p.priorite, p.date_debut, p.date_fin_prevue, e.nom_equipe "
+                        "FROM projet p JOIN equipe e ON e.id_equipe = p.id_equipe "
+                        "WHERE e.id_organisation = :oid ORDER BY p.id_projet DESC"
+                    ),
+                    {"oid": oid},
+                ).fetchall()
     finally:
         db.close()
     if projets:
@@ -314,15 +341,25 @@ def page_projets():
     else:
         st.info("Aucun projet en base.")
 
-    if st.session_state.user_role in ("ADMIN", "CHEF_PROJET"):
+    if can_manage_org_content():
         with st.expander("Créer un projet"):
             db = get_session()
             try:
-                equipes = db.execute(text("SELECT id_equipe, nom_equipe FROM equipe ORDER BY nom_equipe")).fetchall()
+                if is_admin():
+                    equipes = db.execute(text("SELECT id_equipe, nom_equipe FROM equipe ORDER BY nom_equipe")).fetchall()
+                else:
+                    oid = user_org_id()
+                    if oid is None:
+                        equipes = []
+                    else:
+                        equipes = db.execute(
+                            text("SELECT id_equipe, nom_equipe FROM equipe WHERE id_organisation=:oid ORDER BY nom_equipe"),
+                            {"oid": oid},
+                        ).fetchall()
             finally:
                 db.close()
             if not equipes:
-                st.warning("Aucune équipe disponible.")
+                st.warning("Aucune équipe disponible (créez une équipe dans votre organisation).")
             else:
                 with st.form("create_projet"):
                     titre = st.text_input("Titre *")
@@ -358,18 +395,74 @@ def page_projets():
                                 st.rerun()
                             except Exception as ex:
                                 st.error(f"Erreur : {ex}")
+        st.divider()
+        st.subheader("Participants projet (projet_utilisateur)")
+        db = get_session()
+        try:
+            if is_admin():
+                plist = db.execute(text("SELECT id_projet, titre FROM projet ORDER BY titre")).fetchall()
+            else:
+                oid = user_org_id()
+                plist = (
+                    db.execute(
+                        text(
+                            "SELECT p.id_projet, p.titre FROM projet p "
+                            "JOIN equipe e ON e.id_equipe = p.id_equipe WHERE e.id_organisation=:oid ORDER BY p.titre"
+                        ),
+                        {"oid": oid},
+                    ).fetchall()
+                    if oid
+                    else []
+                )
+            ulist = db.execute(
+                text("SELECT id_utilisateur, prenom, nom FROM utilisateur WHERE actif = 1 ORDER BY nom")
+            ).fetchall()
+        finally:
+            db.close()
+        if plist and ulist:
+            with st.form("add_pu"):
+                pid = st.selectbox("Projet", options=[(p[0], p[1]) for p in plist], format_func=lambda x: x[1])
+                uidp = st.selectbox("Utilisateur", options=[(u[0], f"{u[1]} {u[2]}") for u in ulist], format_func=lambda x: x[1])
+                rpu = st.selectbox("Rôle projet", ["MEMBRE", "CHEF_PROJET"])
+                if st.form_submit_button("Associer au projet"):
+                    try:
+                        db_exec(
+                            "INSERT INTO projet_utilisateur (id_projet, id_utilisateur, role_projet) VALUES (:p,:u,:r)",
+                            {"p": pid[0], "u": uidp[0], "r": rpu},
+                        )
+                        st.success("Utilisateur associé au projet.")
+                        st.rerun()
+                    except Exception as ex:
+                        st.error(f"Erreur (déjà associé ?) : {ex}")
+        else:
+            st.caption("Données insuffisantes pour gérer les participants.")
 
 
 def page_taches():
     st.title("Tâches")
     db = get_session()
     try:
-        taches = db.execute(
-            text(
-                "SELECT t.id_tache, t.titre, t.statut, t.priorite, t.avancement, t.date_fin_prevue, p.titre "
-                "FROM tache t JOIN projet p ON p.id_projet = t.id_projet ORDER BY t.id_tache DESC LIMIT 200"
-            )
-        ).fetchall()
+        if is_admin():
+            taches = db.execute(
+                text(
+                    "SELECT t.id_tache, t.titre, t.statut, t.priorite, t.avancement, t.date_fin_prevue, p.titre "
+                    "FROM tache t JOIN projet p ON p.id_projet = t.id_projet ORDER BY t.id_tache DESC LIMIT 200"
+                )
+            ).fetchall()
+        else:
+            oid = user_org_id()
+            if oid is None:
+                taches = []
+            else:
+                taches = db.execute(
+                    text(
+                        "SELECT t.id_tache, t.titre, t.statut, t.priorite, t.avancement, t.date_fin_prevue, p.titre "
+                        "FROM tache t JOIN projet p ON p.id_projet = t.id_projet "
+                        "JOIN equipe e ON e.id_equipe = p.id_equipe "
+                        "WHERE e.id_organisation = :oid ORDER BY t.id_tache DESC LIMIT 200"
+                    ),
+                    {"oid": oid},
+                ).fetchall()
     finally:
         db.close()
     if taches:
@@ -391,15 +484,28 @@ def page_taches():
     else:
         st.info("Aucune tâche.")
 
-    if st.session_state.user_role in ("ADMIN", "CHEF_PROJET"):
+    if can_manage_org_content():
         with st.expander("Créer une tâche"):
             db = get_session()
             try:
-                projets = db.execute(text("SELECT id_projet, titre FROM projet ORDER BY titre")).fetchall()
+                if is_admin():
+                    projets = db.execute(text("SELECT id_projet, titre FROM projet ORDER BY titre")).fetchall()
+                else:
+                    oid = user_org_id()
+                    if oid is None:
+                        projets = []
+                    else:
+                        projets = db.execute(
+                            text(
+                                "SELECT p.id_projet, p.titre FROM projet p "
+                                "JOIN equipe e ON e.id_equipe = p.id_equipe WHERE e.id_organisation=:oid ORDER BY p.titre"
+                            ),
+                            {"oid": oid},
+                        ).fetchall()
             finally:
                 db.close()
             if not projets:
-                st.warning("Aucun projet disponible.")
+                st.warning("Aucun projet disponible dans votre périmètre.")
             else:
                 with st.form("create_tache"):
                     titre = st.text_input("Titre *")
