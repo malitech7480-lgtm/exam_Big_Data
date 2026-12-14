@@ -36,11 +36,12 @@ def inject_css() -> None:
         '''
 <style>
 :root{--bg:#f6f8fb;--surface:#ffffff;--text:#111827;--muted:#6b7280;--primary:#2563eb;--border:#e5e7eb;}
-.stApp{background:var(--bg);} .block-container{padding-top:1.2rem;max-width:1400px;}
+.stApp{background:var(--bg);} .block-container{padding-top:1.2rem;max-width:1400px;padding-bottom:2rem;}
 [data-testid="stSidebar"]{background:#fbfcfe;border-right:1px solid var(--border);}
+[data-testid="stSidebar"] .block-container{padding-top:1rem;}
 .hero{background:linear-gradient(135deg,#1d4ed8 0%,#2563eb 50%,#3b82f6 100%);color:#fff;padding:26px 28px;border-radius:18px;margin-bottom:18px;box-shadow:0 10px 28px rgba(37,99,235,.18);}
 .hero h1{color:#fff;margin:0 0 6px 0;font-size:1.9rem;} .hero p{margin:0;color:rgba(255,255,255,.92);}
-.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:8px 0 18px 0;}
+.kpi-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:8px 0 18px 0;}
 .kpi{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;box-shadow:0 1px 2px rgba(16,24,40,.04);}
 .kpi .label{color:var(--muted);font-size:.82rem;margin-bottom:6px;} .kpi .value{color:var(--text);font-size:1.7rem;font-weight:700;line-height:1.1;}
 .kpi .hint{color:var(--muted);font-size:.75rem;margin-top:6px;}
@@ -51,13 +52,23 @@ def inject_css() -> None:
 .badge-muted{background:#f3f4f6;color:#374151;border-color:#e5e7eb;}
 div[data-testid="stForm"]{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;}
 div[data-testid="stDataFrame"]{border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+div[data-testid="stMetric"]{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;}
+.stButton > button, .stFormSubmitButton > button{border-radius:10px;font-weight:600;min-height:2.5rem;}
+div[data-baseweb="input"] > div, div[data-baseweb="select"] > div, div[data-baseweb="base-input"] > textarea{border-radius:10px !important;}
+label[data-testid="stWidgetLabel"] p{font-size:.85rem;font-weight:600;color:#374151;}
+details[data-testid="stExpander"]{background:var(--surface);border:1px solid var(--border) !important;border-radius:12px;overflow:hidden;}
+div[data-testid="stAlert"]{border-radius:12px;}
 .login-wrap{max-width:480px;margin:1vh auto 0 auto;}
 .login-brand{text-align:center;margin-bottom:14px;}
 .login-brand .logo{width:54px;height:54px;border-radius:14px;background:#2563eb;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:1.2rem;margin-bottom:10px;box-shadow:0 8px 20px rgba(37,99,235,.22);}
 .login-brand h2{margin:0;font-size:1.55rem;color:#111827;} .login-brand p{margin:6px 0 0 0;color:var(--muted);font-size:.92rem;}
 .section-title{font-size:1rem;font-weight:700;color:var(--text);margin:0 0 8px 0;}
+.page-sub{color:var(--muted);font-size:.95rem;margin:-4px 0 14px 0;}
+.empty{background:var(--surface);border:1px dashed #d1d5db;border-radius:14px;padding:24px 16px;text-align:center;color:#374151;margin:8px 0;}
+.empty small{display:block;color:var(--muted);margin-top:4px;}
+@media (max-width:1100px){.kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
 @media (max-width:900px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
-@media (max-width:600px){.kpi-grid{grid-template-columns:1fr;}.hero h1{font-size:1.45rem;}}
+@media (max-width:600px){.kpi-grid{grid-template-columns:1fr;}.hero h1{font-size:1.45rem;}.block-container{padding-left:.7rem;padding-right:.7rem;}}
 </style>
 ''', unsafe_allow_html=True)
 
@@ -70,11 +81,23 @@ def kpi_card(label:str, value:str, hint:str="") -> str:
 def badge_html(text:str) -> str:
     t=(text or "").upper()
     cls="badge-muted"
-    if t in {"TERMINE","LU","ACTIF"}: cls="badge-ok"
-    elif t in {"EN_COURS"}: cls="badge-info"
-    elif t in {"EN_PLANIFICATION","A_FAIRE","NON_LU"}: cls="badge-warn"
-    elif t in {"BLOQUE","EN_PAUSE","INACTIF"}: cls="badge-danger"
-    return f'<span class="badge {cls}">{text}</span>'
+    if t in {"TERMINE","LU","ACTIF","ADMIN"}: cls="badge-ok"
+    elif t in {"EN_COURS","CHEF_PROJET"}: cls="badge-info"
+    elif t in {"EN_PLANIFICATION","A_FAIRE","NON_LU","MEMBRE","EN_ATTENTE","OUVERT"}: cls="badge-warn"
+    elif t in {"BLOQUE","EN_PAUSE","INACTIF","SUSPENDU","ANNULE"}: cls="badge-danger"
+    safe = str(text or "")
+    return f'<span class="badge {cls}">{safe}</span>'
+
+
+def page_header(title: str, caption: str = "") -> None:
+    st.title(title)
+    if caption:
+        st.markdown(f'<div class="page-sub">{caption}</div>', unsafe_allow_html=True)
+
+
+def empty_state(message: str, hint: str = "") -> None:
+    h = f"<small>{hint}</small>" if hint else ""
+    st.markdown(f'<div class="empty">{message}{h}</div>', unsafe_allow_html=True)
 
 
 
@@ -856,7 +879,7 @@ def page_equipes() -> None:
 # Projets
 # ---------------------------------------------------------------------------
 def page_projets() -> None:
-    st.title("Projets")
+    page_header("Projets", "Suivi des projets, statuts, priorités et participants.")
     uid = current_uid()
     role = st.session_state.user_role
     db = get_session()
@@ -1174,7 +1197,7 @@ def page_projets() -> None:
 # Tâches
 # ---------------------------------------------------------------------------
 def page_taches() -> None:
-    st.title("Tâches")
+    page_header("Tâches", "Pilotage des tâches, avancement, échéances et affectations.")
     uid = current_uid()
     role = st.session_state.user_role
     db = get_session()
@@ -1802,7 +1825,7 @@ def page_documents() -> None:
 # Notifications
 # ---------------------------------------------------------------------------
 def page_notifications() -> None:
-    st.title("Notifications")
+    page_header("Notifications", "Suivez les événements importants et marquez-les comme lus.")
     uid = current_uid()
     db = get_session()
     try:
@@ -1873,7 +1896,7 @@ def page_notifications() -> None:
 # Mot de passe
 # ---------------------------------------------------------------------------
 def page_mot_de_passe() -> None:
-    st.title("Changer mon mot de passe")
+    page_header("Changer mon mot de passe", "Mettez à jour votre mot de passe en toute sécurité.")
     with st.form("pwd_form"):
         cur = st.text_input("Mot de passe actuel", type="password")
         new = st.text_input("Nouveau mot de passe (8 caractères minimum)", type="password")
@@ -1906,7 +1929,7 @@ def page_admin_utilisateurs() -> None:
     if not is_admin():
         st.warning("Accès réservé aux administrateurs.")
         return
-    st.title("Utilisateurs")
+    page_header("Utilisateurs", "Administration des comptes, rôles et accès.")
     db = get_session()
     try:
         users = db.execute(
