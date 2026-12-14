@@ -24,4 +24,26 @@ def login():
 @login_required
 def logout():
     logout_user()
+    flash("Vous êtes déconnecté.", "info")
     return redirect(url_for("auth.login"))
+
+
+@bp.route("/change-password", methods=["GET", "POST"])
+@login_required
+def change_password():
+    if request.method == "POST":
+        current = request.form.get("current_password") or ""
+        new = request.form.get("new_password") or ""
+        confirm = request.form.get("confirm_password") or ""
+        if not current_user.check_password(current):
+            flash("Mot de passe actuel incorrect.", "danger")
+        elif len(new) < 8:
+            flash("Le nouveau mot de passe doit contenir au moins 8 caractères.", "danger")
+        elif new != confirm:
+            flash("La confirmation ne correspond pas.", "danger")
+        else:
+            current_user.set_password(new)
+            db.session.commit()
+            flash("Mot de passe modifié avec succès.", "success")
+            return redirect(url_for("main.dashboard"))
+    return render_template("auth/change_password.html")
