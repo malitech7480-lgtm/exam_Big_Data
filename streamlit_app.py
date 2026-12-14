@@ -23,6 +23,17 @@ import services as svc
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
+def get_build_version() -> str:
+    for name in ("APP_BUILD_VERSION.txt", "BUILD_VERSION.txt"):
+        p = BASE_DIR / name
+        if p.exists():
+            v = p.read_text(encoding="utf-8").strip()
+            if v:
+                return v
+    return "DEV-LOCAL"
+
+APP_BUILD_VERSION = get_build_version()
+
 st.set_page_config(
     page_title="Plateforme Projets - BD1",
     layout="wide",
@@ -259,10 +270,11 @@ def login_view() -> None:
     left, center, right = st.columns([1, 1.4, 1])
     with center:
         st.markdown(
-            """<div class="login-brand">
+            f"""<div class="login-brand">
                 <div class="logo">GP</div>
                 <h2>Gestion Projets</h2>
                 <p>Plateforme nationale de gestion des projets, tâches et activités</p>
+                <p style="margin-top:8px;font-size:.72rem;color:#6b7280;">Version : {APP_BUILD_VERSION}</p>
             </div>""",
             unsafe_allow_html=True,
         )
@@ -2164,6 +2176,7 @@ def render_sidebar() -> str:
         if st.button("Déconnexion", width="stretch"):
             logout()
         st.caption("BD1 — M1 IA & Data Science — DIT")
+        st.caption(f"Version : {APP_BUILD_VERSION}")
     return page
 
 
