@@ -26,9 +26,56 @@ load_dotenv(BASE_DIR / ".env")
 st.set_page_config(
     page_title="Plateforme Projets - BD1",
     layout="wide",
-    page_icon="📋",
+    page_icon="📊",
     initial_sidebar_state="expanded",
 )
+
+
+def inject_css() -> None:
+    st.markdown(
+        '''
+<style>
+:root{--bg:#f6f8fb;--surface:#ffffff;--text:#111827;--muted:#6b7280;--primary:#2563eb;--border:#e5e7eb;}
+.stApp{background:var(--bg);} .block-container{padding-top:1.2rem;max-width:1400px;}
+[data-testid="stSidebar"]{background:#fbfcfe;border-right:1px solid var(--border);}
+.hero{background:linear-gradient(135deg,#1d4ed8 0%,#2563eb 50%,#3b82f6 100%);color:#fff;padding:26px 28px;border-radius:18px;margin-bottom:18px;box-shadow:0 10px 28px rgba(37,99,235,.18);}
+.hero h1{color:#fff;margin:0 0 6px 0;font-size:1.9rem;} .hero p{margin:0;color:rgba(255,255,255,.92);}
+.kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:8px 0 18px 0;}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;box-shadow:0 1px 2px rgba(16,24,40,.04);}
+.kpi .label{color:var(--muted);font-size:.82rem;margin-bottom:6px;} .kpi .value{color:var(--text);font-size:1.7rem;font-weight:700;line-height:1.1;}
+.kpi .hint{color:var(--muted);font-size:.75rem;margin-top:6px;}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px;}
+.badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:.72rem;font-weight:600;border:1px solid transparent;}
+.badge-ok{background:#ecfdf5;color:#166534;border-color:#bbf7d0;} .badge-info{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;}
+.badge-warn{background:#fffbeb;color:#92400e;border-color:#fde68a;} .badge-danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca;}
+.badge-muted{background:#f3f4f6;color:#374151;border-color:#e5e7eb;}
+div[data-testid="stForm"]{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;}
+div[data-testid="stDataFrame"]{border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+.login-wrap{max-width:480px;margin:1vh auto 0 auto;}
+.login-brand{text-align:center;margin-bottom:14px;}
+.login-brand .logo{width:54px;height:54px;border-radius:14px;background:#2563eb;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:1.2rem;margin-bottom:10px;box-shadow:0 8px 20px rgba(37,99,235,.22);}
+.login-brand h2{margin:0;font-size:1.55rem;color:#111827;} .login-brand p{margin:6px 0 0 0;color:var(--muted);font-size:.92rem;}
+.section-title{font-size:1rem;font-weight:700;color:var(--text);margin:0 0 8px 0;}
+@media (max-width:900px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media (max-width:600px){.kpi-grid{grid-template-columns:1fr;}.hero h1{font-size:1.45rem;}}
+</style>
+''', unsafe_allow_html=True)
+
+
+def kpi_card(label:str, value:str, hint:str="") -> str:
+    h = f'<div class="hint">{hint}</div>' if hint else ""
+    return f'<div class="kpi"><div class="label">{label}</div><div class="value">{value}</div>{h}</div>'
+
+
+def badge_html(text:str) -> str:
+    t=(text or "").upper()
+    cls="badge-muted"
+    if t in {"TERMINE","LU","ACTIF"}: cls="badge-ok"
+    elif t in {"EN_COURS"}: cls="badge-info"
+    elif t in {"EN_PLANIFICATION","A_FAIRE","NON_LU"}: cls="badge-warn"
+    elif t in {"BLOQUE","EN_PAUSE","INACTIF"}: cls="badge-danger"
+    return f'<span class="badge {cls}">{text}</span>'
+
 
 
 # ---------------------------------------------------------------------------
@@ -2031,6 +2078,7 @@ def render_sidebar() -> str:
 
 def main() -> None:
     init_session_state()
+    inject_css()
     if st.session_state.user_id is None:
         login_view()
         return
