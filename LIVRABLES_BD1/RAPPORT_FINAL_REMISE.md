@@ -33,39 +33,39 @@ Présents sous `LIVRABLES_BD1/` : audits, études/besoins, MCD/MLD/contraintes/d
 - Lancement app : démarrage Flask dev vérifié (arrêt manuel après démarrage).
 
 ## 8. Liens
-- **GitHub** : https://github.com/malitech7480-lgtm/exam_Big_Data.git (branche `main`). Dernier commit local présent : `d849b19` (non poussé au moment de ce rapport à cause d’une erreur 403 sur le push). Commit précédent : `e4e08ad`.
-- **App publique** : **Aucune URL** (non déployée).
+- **GitHub** : https://github.com/malitech7480-lgtm/exam_Big_Data.git (branche `main`, **synchronisée après `gh auth login`**). Commits publiés jusqu’à `0541713` (inclut changement mot de passe, Procfile, tests).
+- **App publique** : **Aucune URL** (non déployée). Préparation : `Procfile` + `gunicorn` dans `requirements.txt`.
 
 ## 9. Livrables disponibles (repères)
-- `LIVRABLES_BD1/00_AUDIT/*`, `01_ARCHITECTURE/*`, `02_PRESENTATION_PROJET/*`, `03_DOSSIER_TECHNIQUE/*`, `04_MODELISATION/*`, `05_SQL/*`, `06_INTERFACES/*`, `06_SQL/*`, `07_EXTENSIONS/*`, `07_TESTS/*`, `08_DEPLOIEMENT/*`, `09_SUIVI/*`, `RAPPORT_FINAL.md`, ce fichier.
+- `LIVRABLES_BD1/00_AUDIT/*`, `01_ARCHITECTURE/*`, `02_PRESENTATION_PROJET/*`, `03_DOSSIER_TECHNIQUE/*`, `04_MODELISATION/*`, `05_SQL/*`, `06_INTERFACES/*`, `06_SQL/*` (dont `schema_mysql.sql`), `07_EXTENSIONS/*`, `07_TESTS/*`, `08_DEPLOIEMENT/*`, `09_SUIVI/*`, `RAPPORT_FINAL.md`, ce fichier.
 
 ## 10. Limites restantes
-- Déploiement public non réalisé ; pas de Gunicorn/Procfile en place par défaut.
-- Pas de migrations Alembic initialisées (schéma SQL appliqué manuellement).
-- CRUD métier étendu, permissions fines par organisation/rôle au-delà du login, changement de mot de passe UI, gestion documents/notifications côté UI : partiellement absents (squelette minimal).
-- Compte `admin@example.com` doit avoir son mot de passe changé immédiatement.
-- `gh auth` non configuré sur la machine au moment du rapport (push impossible sans authentification valide).
+- Déploiement public non réalisé (pas d’hébergeur configuré, pas d’URL testée).
+- Pas de migrations Alembic versionnées initialisées (schéma appliqué via SQL sur base existante).
+- CRUD métier complet (toutes entités en UI), permissions fines multi-organisation, notifications/documents en interface : non entièrement implémentés (au-delà du squelette et du changement de mot de passe).
+- Compte `admin@example.com` (mot de passe initial historique) doit être changé immédiatement via `/auth/change-password`.
+- Tests automatisés : 4 tests pytest passent (smoke + routes auth de base) ; couverture métier étendue à compléter.
 
 ## 11. Instructions démonstration (rapide)
 1. `python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`
-2. Configurer `.env` (MySQL FreeDB dédiée) — ne jamais committer.
+2. Configurer `.env` (MySQL FreeDB dédiée `freedb_qBrrljLI`) — ne jamais committer.
 3. `python scripts/test_db_connection.py`
-4. (Si base vide) appliquer `LIVRABLES_BD1/06_SQL/schema_mysql.sql`, puis `python scripts/create_admin.py`
+4. Appliquer `LIVRABLES_BD1/06_SQL/schema_mysql.sql` si base vide, puis `python scripts/create_admin.py` (optionnel) ; un admin peut aussi exister.
 5. `flask run` → http://127.0.0.1:5000/auth/login
-6. Se connecter, vérifier dashboard. Ne pas exposer les identifiants en démo.
+6. Se connecter, utiliser “Mot de passe” pour changer le secret, vérifier dashboard.
 
 ## 12. Tableau de conformité (exigences sujet — synthèse honnête)
 | Exigence (sujet) | État | Preuve / commentaire |
 |---|---|---|
-| Analyse besoins / règles de gestion (docs) | Partiellement terminé | Docs dans `LIVRABLES_BD1/03_DOSSIER_TECHNIQUE/*`, à aligner finement avec l’app finale |
-| MCD/MLD/MPD et dictionnaire | Partiellement terminé | Fichiers markdown/Mermaid/SQL présents ; vérification croisée finale à renforcer |
-| Schéma SQL MySQL + scripts | Terminé (base dédiée) | `schema_mysql.sql`, appliqué et vérifié (11 tables) |
-| 30 requêtes SQL demandées | Partiellement terminé | Fichiers présents (Postgres/MySQL selon dossiers) ; exécution systématique non rejouée ici |
-| Application web Flask | Partiellement terminé | Auth + dashboard fonctionnels ; CRUD métier complet non livré |
-| Auth/permissions sécurisées | Partiellement terminé | Login/hash OK ; RBAC/filtrage org à approfondir |
-| Tests automatisés | Partiellement terminé | 1 test smoke pytest passé ; couverture insuffisante |
-| Dépôt GitHub synchronisé | Non terminé (local OK, push bloqué) | Repo distant existe ; push du dernier commit échoué (403), `gh` non auth |
-| Application déployée publiquement + URL testée | Non terminé | Aucune URL |
-| Guide de démonstration | Terminé (brouillon) | Section 11 ci-dessus + `AGENTS.md`/guides |
+| Analyse besoins / règles de gestion (docs) | Partiellement terminé | `LIVRABLES_BD1/03_DOSSIER_TECHNIQUE/*`, à aligner avec l’implémentation finale |
+| MCD/MLD/MPD et dictionnaire | Partiellement terminé | Markdown/Mermaid/SQL présents |
+| Schéma SQL MySQL + scripts | Terminé (base dédiée) | `LIVRABLES_BD1/06_SQL/schema_mysql.sql`, 11 tables sur `freedb_qBrrljLI` |
+| 30 requêtes SQL demandées | Partiellement terminé | Fichiers présents ; exécution exhaustive non refaite ici |
+| Application web Flask | Partiellement terminé | Auth, logout, changement mdp, dashboard ; CRUD complet non exhaustif |
+| Auth/permissions sécurisées | Partiellement terminé | Hash, login requis, sessions Flask-Login ; RBAC fin à renforcer |
+| Tests automatisés | Partiellement terminé | `pytest` : 4 passed (smoke + routes auth) |
+| Dépôt GitHub synchronisé | Terminé | Push effectué vers `main` (commits jusqu’à `0541713`) |
+| Application déployée publiquement + URL testée | Non terminé | Pas d’URL |
+| Guide de démonstration | Terminé (brouillon) | Section 11 + `AGENTS.md`, `08_DEPLOIEMENT/guide_deploiement.md` |
 
-**Conclusion** : socle technique (DB MySQL dédiée, app Flask de base, docs, Git initialisé) en place ; il manque déploiement public, durcissement sécurité/RBAC, tests et couverture fonctionnelle complète pour une remise “clé en main” sans réserves.
+**Conclusion** : dépôt synchronisé, base MySQL dédiée en place, app Flask minimale améliorée (changement de mot de passe, tests de base, Procfile/gunicorn prêts). Il manque déploiement public vérifié, couverture fonctionnelle/RBAC complète et migrations versionnées pour une livraison sans réserve.
