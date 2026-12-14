@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Tableau de bord{% endblock %}
+{% block content %}
+<h1 class="h3 mb-4">Tableau de bord</h1>
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm"><div class="card-body">
+      <div class="text-muted small">Projets</div>
+      <div class="fs-3 fw-bold">{{ nb_projets }}</div>
+    </div></div>
+  </div>
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm"><div class="card-body">
+      <div class="text-muted small">Tâches</div>
+      <div class="fs-3 fw-bold">{{ nb_taches }}</div>
+    </div></div>
+  </div>
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm"><div class="card-body">
+      <div class="text-muted small">Notifications non lues</div>
+      <div class="fs-3 fw-bold">{{ nb_notifications }}</div>
+    </div></div>
+  </div>
+</div>
+<div class="card shadow-sm">
+  <div class="card-header">Projets récents</div>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead><tr><th>Titre</th><th>Statut</th><th>Priorité</th></tr></thead>
+      <tbody>
+      {% for p in projets %}
+        <tr><td>{{ p.titre }}</td><td>{{ p.statut }}</td><td>{{ p.priorite }}</td></tr>
+      {% else %}
+        <tr><td colspan="3" class="text-muted">Aucun projet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

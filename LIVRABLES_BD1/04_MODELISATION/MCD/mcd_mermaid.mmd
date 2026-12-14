@@ -1,0 +1,107 @@
+erDiagram
+  ORGANISATION ||--o{ EQUIPE : "rattache"
+  EQUIPE ||--o{ EQUIPE_MEMBRE : "contient"
+  UTILISATEUR ||--o{ EQUIPE_MEMBRE : "adhere"
+  EQUIPE ||--o{ PROJET : "gere"
+  PROJET ||--o{ PROJET_UTILISATEUR : "associe"
+  UTILISATEUR ||--o{ PROJET_UTILISATEUR : "participe"
+  PROJET ||--o{ TACHE : "compose"
+  TACHE ||--o{ TACHE_ASSIGNEE : "affecte"
+  UTILISATEUR ||--o{ TACHE_ASSIGNEE : "est_affecte"
+  TACHE ||--o{ ACTIVITE : "genere"
+  UTILISATEUR ||--o{ ACTIVITE : "redige"
+  UTILISATEUR ||--o{ DOCUMENT : "depose"
+  PROJET ||--o{ DOCUMENT : "concerne_optionnel"
+  TACHE ||--o{ DOCUMENT : "concerne_optionnel"
+  UTILISATEUR ||--o{ NOTIFICATION : "recoit"
+
+  ORGANISATION {
+    bigint id_organisation PK
+    varchar nom
+    varchar type_organisation
+    text description
+    varchar email
+    varchar telephone
+  }
+  UTILISATEUR {
+    bigint id_utilisateur PK
+    varchar nom
+    varchar prenom
+    varchar email UK
+    varchar telephone
+    varchar mot_de_passe_hash
+    varchar role
+    timestamptz date_inscription
+    boolean actif
+  }
+  EQUIPE {
+    bigint id_equipe PK
+    varchar nom_equipe
+    text description
+    bigint id_organisation FK
+  }
+  EQUIPE_MEMBRE {
+    bigint id_equipe PK_FK
+    bigint id_utilisateur PK_FK
+    timestamptz date_adhesion
+  }
+  PROJET {
+    bigint id_projet PK
+    varchar titre
+    text description
+    numeric budget_alloue
+    date date_debut
+    date date_fin_prevue
+    varchar statut
+    varchar priorite
+    bigint id_equipe FK
+  }
+  PROJET_UTILISATEUR {
+    bigint id_projet PK_FK
+    bigint id_utilisateur PK_FK
+    varchar role_projet
+    timestamptz date_association
+  }
+  TACHE {
+    bigint id_tache PK
+    varchar titre
+    text description
+    date date_debut_prevue
+    date date_fin_prevue
+    numeric avancement
+    varchar statut
+    varchar priorite
+    bigint id_projet FK
+  }
+  TACHE_ASSIGNEE {
+    bigint id_tache PK_FK
+    bigint id_utilisateur PK_FK
+    timestamptz date_affectation
+  }
+  ACTIVITE {
+    bigint id_activite PK
+    bigint id_tache FK
+    bigint id_utilisateur FK
+    varchar type_activite
+    text description
+    timestamptz date_heure
+  }
+  DOCUMENT {
+    bigint id_document PK
+    varchar nom_fichier
+    varchar type_mime
+    bigint taille_octets
+    text chemin_stockage
+    timestamptz date_upload
+    bigint id_utilisateur FK
+    bigint id_projet FK
+    bigint id_tache FK
+  }
+  NOTIFICATION {
+    bigint id_notification PK
+    bigint id_utilisateur FK
+    text message
+    varchar type_notification
+    varchar statut_lecture
+    timestamptz date_creation
+  }

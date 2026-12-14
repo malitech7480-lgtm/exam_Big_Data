@@ -1,0 +1,19 @@
+flowchart LR
+  subgraph ACTEURS["Acteurs"]
+    ADMIN["Administrateur"]
+    CHEF["Chef de projet"]
+    MEMBRE["Membre"]
+    ORG["Organisation (institution/ONG)"]
+  end
+
+  SYS[("Plateforme nationale\nGestion Projets/Tâches/Activités")]
+
+  ADMIN -->|"gère comptes, org., équipes"| SYS
+  CHEF -->|"crée/projette, tâches, affectations"| SYS
+  MEMBRE -->|"exécute tâches, commente, dépose docs"| SYS
+  ORG -->|"participe via équipes/projets"| SYS
+
+  SYS -->|"notifications, suivi, historique"| ADMIN
+  SYS -->|"tableaux de bord, alertes"| CHEF
+  SYS -->|"tâches assignées, activités"| MEMBRE
+  SYS -->|"visibilité projets (selon droits)"| ORG
