@@ -33,8 +33,9 @@ Présents sous `LIVRABLES_BD1/` : audits, études/besoins, MCD/MLD/contraintes/d
 - Lancement app : démarrage Flask dev vérifié (arrêt manuel après démarrage).
 
 ## 8. Liens
-- **GitHub** : https://github.com/malitech7480-lgtm/exam_Big_Data.git (branche `main`, synchronisée). Dernier commit publié au moment de cette mise à jour : `4e4d7c1` (`chore: harden session cookies in production`) — suivi de commits précédents (`d3bf95b`, `0541713`, etc.).
-- **App publique** : **Aucune URL déployée et vérifiée**. Aucun service hébergeur (Render/Railway/Fly.io/autre) n’a été configuré/déployé depuis cet environnement (aucun CLI d’hébergement authentifié ici). Préparation code : `Procfile` (`web: gunicorn "app:create_app()"`), `gunicorn` dans `requirements.txt`, cookies sécurisés en production si `FLASK_ENV=production` ou `RENDER` est défini.
+- **GitHub** : https://github.com/malitech7480-lgtm/exam_Big_Data.git (branche `main`, synchronisée). Dernier commit poussé : `fbcd843` (ajout `streamlit_app.py`, Streamlit dans `requirements.txt`).
+- **App publique (Flask)** : aucune URL vérifiée (non déployée).
+- **App Streamlit** : point d’entrée `streamlit_app.py` ajouté (lecture `DATABASE_URL` ou `st.secrets["DATABASE_URL"]`). Déploiement Streamlit Community Cloud **non effectué** depuis cet environnement (nécessite action via l’interface Streamlit liée au compte GitHub).
 
 ## 9. Livrables disponibles (repères)
 - `LIVRABLES_BD1/00_AUDIT/*`, `01_ARCHITECTURE/*`, `02_PRESENTATION_PROJET/*`, `03_DOSSIER_TECHNIQUE/*`, `04_MODELISATION/*`, `05_SQL/*`, `06_INTERFACES/*`, `06_SQL/*` (dont `schema_mysql.sql`), `07_EXTENSIONS/*`, `07_TESTS/*`, `08_DEPLOIEMENT/*`, `09_SUIVI/*`, `RAPPORT_FINAL.md`, ce fichier.
