@@ -19,6 +19,10 @@
   configurer `DATABASE_URL` et `SECRET_KEY`, puis vérifier l’URL publique et les parcours.
 - Finaliser la relecture des livrables académiques (T14).
 
+### Dernier état publié
+- Commit `96de557` sur `origin/main` (2026-12-14).
+- Aucune URL publique permanente : T13 bloquée sans accès au compte d’hébergement.
+
 ### Commandes utiles
 ```bash
 python3 -m pytest -q

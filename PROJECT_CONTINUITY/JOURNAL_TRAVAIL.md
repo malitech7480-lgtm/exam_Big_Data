@@ -34,3 +34,10 @@ tags: []
 - **Sécurité** : ancien mot de passe admin rotaté ; purge des mentions en clair dans les docs ;
   CSRF/cookies/en-têtes Flask ; contrôles RBAC serveur.
 - **Reste** : déploiement public (accès compte hébergeur requis) et relecture finale des livrables.
+
+## 2026-12-14 (suite) — commit et push
+- **Résultat** : commit `96de557` (`feat: complete BD1 app, RBAC, documents, tests and hardening`)
+  poussé sur `origin/main` après ré-authentification GitHub (`gh auth login`).
+- **Vérifications** : aucun secret dans les fichiers indexés ; `.env` et `secrets.toml` restent ignorés.
+- **URL publique** : non fournie par un hébergeur ; les tunnels temporaires gratuits se sont révélés
+  non fiables (interstitiels/throttling). T13 reste bloquée sans accès à un compte d’hébergement.
