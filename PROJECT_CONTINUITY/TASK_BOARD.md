@@ -17,5 +17,5 @@ Statuts : `TODO` | `IN_PROGRESS` | `BLOCKED` | `TESTING` | `DONE` | `VERIFIED`
 | T11 | Suite pytest élargie (services, AppTest, MySQL) | VERIFIED | tests/ | 22 tests avec MySQL |
 | T12 | Données de démo sans mot de passe connu en dur | VERIFIED | scripts/, .env.example, docs | Seed + rotation |
 | T13 | Déploiement public avec URL testée | BLOCKED | Dockerfile, render.yaml, Procfile | Authentification hébergeur requise ; URL temporaire cloudflared testée |
-| T14 | Documentation académique et matrice conformité | IN_PROGRESS | LIVRABLES_BD1, README | Relecture finale |
+| T14 | Documentation académique et matrice conformité | DONE | LIVRABLES_BD1, README | Relecture finale (structure, progression 09_SUIVI, incohérences nettoyées) |
 | T15 | Nettoyage secrets/historique documentaire | VERIFIED | docs, .gitignore | `git grep` + rotation |

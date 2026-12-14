@@ -13,10 +13,12 @@
   dashboard filtré par organisation, modèles associatifs/document.
 - Tests : 19 passed/3 skipped sans MySQL ; 3/3 tests MySQL Docker ; AppTest base réelle OK.
 - Déploiement préparé : `Dockerfile`, `render.yaml`, `Procfile`, `.dockerignore`.
+- Relecture finale des livrables académiques et de la matrice (T14) : structure des livrables
+  corrigée (`LIVRABLES_BD1/README.md`), progression `09_SUIVI/PROGRESSION.md` à jour,
+  rapports mis en cohérence avec les vérifications réelles (connexion FreeDB, 30/30 requêtes).
 
 ## Reste
 - Déploiement public : aucun accès authentifié à un hébergeur (Streamlit Cloud/Render/etc.).
-- Relecture finale des livrables académiques et de la matrice.
 
 ## Sécurité
 - Aucun mot de passe/URI secret committé. `.env` et `secrets.toml` ignorés.

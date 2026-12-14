@@ -7,23 +7,23 @@
 ## Étape B — Modèle/archi
 - [x] Schéma SQL de base présent (`05_SQL/schema_postgresql.sql`)
 - [x] 30 requêtes présentes (`05_SQL/30_requetes_sql.sql`)
-- [ ] Architecture technique écrite (01_ARCHITECTURE)
-- [ ] Modèle final figé et artefacts DOCX/PDF (si outils dispo)
+- [x] Architecture technique écrite (`01_ARCHITECTURE/ARCHITECTURE_TECHNIQUE.md`)
+- [x] Modèle final figé (MCD/MLD/MPD en `.mmd`/`.md`/`.sql`) ; artefacts DOCX/PDF non générés (pas d'outil disponible)
 
 ## Étape C — App Flask locale
-- [ ] Squelette app + config + DB
-- [ ] Migrations
-- [ ] Auth + rôles
+- [x] Squelette app + config + DB (`app/`, `config.py`, `.env.example`)
+- [x] Migrations (Flask-Migrate + `06_SQL/migration_document_blob.sql`)
+- [x] Auth + rôles (`app/auth/`, rôles ADMIN / CHEF_PROJET / MEMBRE)
 
 ## Étape D — Modules fonctionnels
-- [ ] Organisations/équipes/utilisateurs/projets/tâches/activités/docs/notifications
+- [x] Organisations/équipes/utilisateurs/projets/tâches/activités/docs/notifications
 
 ## Étape E — Tests
-- [ ] pytest + vérification 30 requêtes
+- [x] pytest + vérification 30 requêtes (19 passed/3 skipped sans MySQL, 30/30 requêtes en lecture seule)
 
 ## Étape F — Git/Déploiement
-- [ ] Git init propre, .gitignore, README
-- [ ] Guide déploiement + base distante (FreeDB/alternative documentée)
+- [x] Git init propre, .gitignore, README
+- [x] Guide déploiement + base distante (FreeDB documentée)
 
 ## Notes
 - Ne pas committer `.env`, secrets, tokens.

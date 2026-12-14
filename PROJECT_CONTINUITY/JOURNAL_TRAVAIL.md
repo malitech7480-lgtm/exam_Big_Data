@@ -42,3 +42,20 @@ tags: []
 - **URL publique** : non fournie par un hébergeur ; les tunnels temporaires gratuits se sont révélés
   non fiables (interstitiels/throttling). Un tunnel cloudflared temporaire a permis un test public
   de connexion admin ; URL non permanente. T13 reste bloquée sans accès à un compte d’hébergement.
+
+## 2026-12-14 (relecture livrables T14)
+- **Objectif** : finaliser la relecture des livrables académiques et de la matrice.
+- **Fichiers** : `LIVRABLES_BD1/README.md` (structure corrigée), `LIVRABLES_BD1/09_SUIVI/PROGRESSION.md`
+  (étapes cochées), `LIVRABLES_BD1/PROGRESS.md`, `LIVRABLES_BD1/RAPPORT_FINAL_REMISE.md`,
+  `LIVRABLES_BD1/01_AUDITS/AUDIT_FINAL.md`, `LIVRABLES_BD1/08_BASE_DE_DONNEES/documentation/RAPPORT_TESTS_BASE.md`,
+  `PROJECT_CONTINUITY/ETAT_PROJET.md`, `PROJECT_CONTINUITY/TASK_BOARD.md`, `PROJECT_CONTINUITY/AGENTS_STATUS.md`,
+  `PROJECT_CONTINUITY/REPRISE_DEMAIN.md`, `AGENTS.md`.
+- **Vérifications réelles prises en compte** : connexion base dédiée `freedb_qBrrljLI` (MySQL 8.0.46,
+  12 tables, 6 utilisateurs, 2 organisations, 3 équipes, 3 projets, 8 tâches) ; 30/30 requêtes SQL en
+  lecture seule ; `pytest -q` : 19 passed/3 skipped sans MySQL.
+- **Résultat** : T14 marquée DONE ; incohérences de chemins/état nettoyées. T13 reste BLOCKED
+  (aucun accès compte hébergeur).
+- **Nettoyage GitHub** : suppression des doublons SQL (copies de `schema_postgresql.sql`,
+  `30_requetes_sql.sql`, `migration_document_blob.sql` hors de `LIVRABLES_BD1/05_SQL` et
+  `LIVRABLES_BD1/06_SQL`) et du shim `scripts/create_demo_data.py` (doublon de `scripts/seed_demo.py`).
+- **Docker** : build de l'image validé (`docker build -t bd1-exam-check .` → OK).

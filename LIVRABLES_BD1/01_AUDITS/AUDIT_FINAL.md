@@ -36,7 +36,8 @@
 | Dossier technique complet (DOCX/PDF) | Non généré binaire ici ; sources Markdown/SQL/diagrammes fournis |
 
 ## 3) Tests effectués
-- **Exécution SQL sur FreeDB** : **non réalisée** dans cet environnement (aucune `DATABASE_URL` fournie / pas de connexion effectuée).  
+- **Connexion à la base dédiée FreeDB** : vérifiée le 2026-12-14 (base `freedb_qBrrljLI`, MySQL 8.0.46) via `.env` ; 12 tables projet, 6 utilisateurs, 2 organisations, 3 équipes, 3 projets, 8 tâches.
+- **30 requêtes SQL** : 30/30 exécutées en lecture seule via `python scripts/verify_sql_queries.py`.
 - Vérifications locales effectuées : cohérence noms de tables/colonnes entre `schema_postgresql.sql`, `donnees_demo.sql`, `30_requetes_sql.sql` (relecture manuelle).
 
 ## 4) Anomalies corrigées pendant la mission
@@ -45,7 +46,7 @@
 - Préparation conformité directive FreeDB (sécurité, pas de secrets, scripts dédiés).
 
 ## 5) Points restant à arbitrer / actions humaines
-- Fournir `DATABASE_URL` FreeDB localement et exécuter : `schema_postgresql.sql` → `donnees_demo.sql` → `verification_base.sql` → tests des 30 requêtes.
+- (Terminé au 2026-12-14 : connexion et tests consignés dans `LIVRABLES_BD1/00_AUDIT/RAPPORT_CONNEXION_FREEdb.md` et `scripts/verify_sql_queries.py` — 30/30 requêtes en lecture seule.)
 - Confirmer décision “commentaires uniquement via ACTIVITE” vs table séparée (impacts déjà tranchés vers ACTIVITE dans ce livrable).
 - Générer les fichiers **DOCX/PDF** (présentation + dossier technique) depuis les Markdown (LibreOffice/pandoc si disponibles) et respecter le **nommage imposé** `numero_equipe_nom_projet_titre`.
 - Ajouter diagramme UML Use Case graphique (PlantUML) si requis formellement (description fournie).

@@ -1,24 +1,34 @@
-# Matrice de conformité (sujet `Seujet.docx`) — état au 2026-12-14
+# Matrice de conformité (sujet `Seujet.docx` + dossier de conception)
 
-| Exigence (résumé) | Statut | Preuve / commentaire |
-|---|---|---|
-| Modélisation MCD/MLD/MPD | Conforme | `LIVRABLES_BD1/04_MODELISATION/*`, `LIVRABLES_BD1/06_SQL/schema_mysql.sql` |
-| Dictionnaire des données / contraintes / règles | Conforme | `LIVRABLES_BD1/03_DOSSIER_TECHNIQUE/*` |
-| 10+10+10 requêtes SQL | Conforme | `LIVRABLES_BD1/06_SQL/30_REQUETES_BD1.sql` ; **30/30 exécutées** en lecture seule via `scripts/verify_sql_queries.py` |
-| Écrans / maquettes | Conforme | `LIVRABLES_BD1/06_INTERFACES/*` + application Streamlit opérationnelle |
-| Application web testable | Conforme localement | Streamlit + Flask ; déploiement public bloqué par l’authentification hébergeur (T13) |
-| Gestion utilisateurs | Conforme | Table `utilisateur`, page admin Streamlit (création, rôle, activation, reset mdp) |
-| Équipes et rattachement organisation | Conforme | Pages Organisations/Équipes, ajout/retrait de membres, contrôles RBAC |
-| Projets | Conforme | CRUD, filtres, participants, suppression admin contrôlée |
-| Tâches et affectations multiples | Conforme | CRUD, affectations `tache_assignee`, mise à jour par membres affectés |
-| Activités / journal | Conforme | Historique par tâche, commentaires, types d’action |
-| Documents | Conforme | Upload/liste/téléchargement/suppression, stockage `document_blob` |
-| Notifications | Conforme | Liste, marquage lu, suppression des lues, notifications métier |
-| Tests automatisés | Conforme | 22 tests avec MySQL : services, RBAC, Flask/CSRF, AppTest Streamlit, MySQL réel |
-| Sécurité (hash, rôles, isolation) | Conforme | Werkzeug, CSRF, cookies, en-têtes, verrouillage login, contrôles serveur multi-organisations |
-| Déploiement public avec URL testée | Non terminé | Aucun accès compte cloud ; configurations Docker/Render prêtes |
-| Documentation / reprise | Conforme | `README.md`, `LIVRABLES_BD1/`, `PROJECT_CONTINUITY/` |
+Source prioritaire : `Seujet.docx`, puis `Dossier_conception_plateforme_gestion_projets_M1_IA.docx`.
 
-**Conclusion** : le périmètre fonctionnel principal est réalisé et testé localement sur la base
-MySQL dédiée. Le seul écart bloquant restant est le déploiement public, qui requiert une
-authentification sur un hébergeur externe.
+| Exigence | Source | État | Preuve | Action | Test de validation |
+|---|---|---|---|---|---|
+| Travail attendu : étude du besoin (analyse fonctionnelle) | Seujet §1.1 | TERMINÉE ET VÉRIFIÉE | `LIVRABLES_BD1/03_DOSSIER_TECHNIQUE/01_ETUDE_BESOIN_ANALYSE.md` | — | Relire l'étude (acteurs, besoins, fonctionnalités) |
+| Travail attendu : MCD complet (avec cardinalités) | Seujet §2.1 | TERMINÉE ET VÉRIFIÉE | `LIVRABLES_BD1/04_MODELISATION/MCD/mcd_mermaid.mmd`, `LIVRABLES_BD1/04_MODELISATION/Diagramme_Contexte/diagramme_contexte.mmd` | — | Vérifier les cardinalités (0,1 / 1,1 / 0,N / 1,N) contre le dossier |
+| Travail attendu : MLD (tables, colonnes, clés) | Seujet §2.1 + dossier §3 | TERMINÉE ET VÉRIFIÉE | `LIVRABLES_BD1/05_SQL/schema_postgresql.sql`, `LIVRABLES_BD1/03_DOSSIER_TECHNIQUE/02_MLD.md` | — | 30/30 requêtes SQL en lecture seule |
+| Travail attendu : MPD (types SQL suggérés) | Dossier §4.2 | TERMINÉE ET VÉRIFIÉE (MySQL) | `LIVRABLES_BD1/06_SQL/schema_mysql.sql` | — | Scripts SQL exécutés en lecture seule |
+| Travail attendu : dictionnaire des données | Seujet §2.3 + dossier §5 | TERMINÉE ET VÉRIFIÉE | `LIVRABLES_BD1/03_DOSSIER_TECHNIQUE/03_DICTIONNAIRE_DONNEES.md` | — | Vérifier attributs/types/contraintes/PK/FK |
+| Travail attendu : contraintes d'intégrité | Seujet §2 + dossier §6.3 (CI01-CI12) | TERMINÉE ET VÉRIFIÉE | CHECKs dans `schema_mysql.sql` / `schema_postgresql.sql` | — | Tests de validation (budget ≥ 0, avancement 0-100, XOR document, etc.) |
+| Travail attendu : scénarios utilisateurs (Use cases UC01-UC15) | Dossier §7.1 | PARTIELLEMENT TERMINÉE | UC01-UC15 décrits dans le dossier ; parcours UC01-UC12 dans l'application | Compléter la description UC13-UC15 dans le livrable | Test des parcours (login, CRUD, RBAC) |
+| Travail attendu : propositions d'amélioration | Seujet §5 | TERMINÉE ET VÉRIFIÉE | `LIVRABLES_BD1/07_EXTENSIONS/Propositions_Amelioration.md` | — | Revue |
+| 10 requêtes simples / 10 moyennes / 10 avancées | Seujet §4 | TERMINÉE ET VÉRIFIÉE | `LIVRABLES_BD1/06_SQL/30_REQUETES_BD1.sql` (30 requêtes) | — | `python scripts/verify_sql_queries.py` : 30/30 OK (lecture seule) |
+| Quelques écrans (maquettes) | Seujet (« Quelques écrans par exe ») | PARTIELLEMENT TERMINÉE | `LIVRABLES_BD1/06_INTERFACES/maquettes/01_connexion.html`, `02_dashboard.html` | Ajouter les écrans manquants | Revue des maquettes |
+| Une application (fonctionnelle, testée) | Seujet (« mais la partie screening est demandé ») | TERMINÉE ET VÉRIFIÉE (locale) | `streamlit_app.py`, `app/` (Flask), `tests/` (19 passed/3 skipped sans MySQL ; 22 avec MySQL) | — | `python3 -m pytest -q` ; AppTest base réelle |
+| Gestion des utilisateurs / équipes (attributs, rôles Admin/Chef/Membre) | Seujet §"Gestion des utilisateurs / équipes" | TERMINÉE ET VÉRIFIÉE | `schema_mysql.sql`, `scripts/seed_demo.py` (6 comptes : admin, chef, membre, multi, chef.ong, membre.ong) | — | Connexion admin/chef/membre ; comptes en base |
+| Projets (titre, description, budget, dates, statut, priorité ; équipe unique ; participants multiples) | Seujet | TERMINÉE ET VÉRIFIÉE | `schema_mysql.sql`, `services.py`, seed (3 projets) | — | CRUD projet via tests |
+| Tâches (attributs ; affectation à 0, 1 ou plusieurs utilisateurs) | Seujet | TERMINÉE ET VÉRIFIÉE | `tache`, `tache_assignee` ; seed (8 tâches) | — | Affectations multi-utilisateurs testées |
+| Activités / logs (commentaire/action, date, auteur, types) | Seujet | TERMINÉE ET VÉRIFIÉE (décision : journal unifié `activite` avec type `COMMENTAIRE`) | `activite` ; `scripts/seed_demo.py` (6 activités, dont COMMENTAIRE) | — | Historique par tâche |
+| Documents (nom, type, taille, date upload, déposant ; lié à un projet OU une tâche) | Seujet | TERMINÉE ET VÉRIFIÉE | `document`, `document_blob` (2 documents persistés) | — | Upload/téléchargement testés |
+| Notifications (message, type, statut LU/NON_LU, destinataire) | Seujet (optionnel mais recommandé) | TERMINÉE ET VÉRIFIÉE | `notification` (4 notifications) | — | Génération métier + lecture testée |
+| Règles de gestion RG01-RG18 | Dossier §1.9 | TERMINÉE ET VÉRIFIÉE | règles + CHECKs + code (`services.py`) | — | Tests |
+| Besoins fonctionnels BF01-BF10 | Dossier §1.7 | TERMINÉE ET VÉRIFIÉE | `services.py`, tests | — | Tests |
+| Contrôles backend (CI4.4 : affecté à une tâche doit participer au projet ; droits documents ; etc.) | Dossier §6.4 | TERMINÉE ET VÉRIFIÉE (côté serveur) | `services.py` (RBAC serveur), tests d'isolation | — | Tests RBAC / isolation |
+| Livrable : dossier académique (présentation ≤ 10 pages, PDF/word, format `numero_equipe_nom_projet_titre`) | Seujet §Livrables | NON TERMINÉE | `LIVRABLES_BD1/02_PRESENTATION_PROJET/Presentation_Projet.md` (source Markdown) | Générer le PDF/Word selon le format imposé | Export |
+| Livrable : MCD (image ou PDF) | Seujet | PARTIELLEMENT TERMINÉE | `LIVRABLES_BD1/04_MODELISATION/MCD/mcd_mermaid.mmd` | Convertir en image/PDF | Export |
+| Livrable : documents des écrans | Seujet | PARTIELLEMENT TERMINÉE | 2 maquettes HTML | Ajouter les écrans manquants | Revue |
+| Livrable : fichier SQL des requêtes | Seujet | TERMINÉE ET VÉRIFIÉE | 30 requêtes (`30_REQUETES_BD1.sql`) | — | 30/30 OK (lecture seule) |
+| Livrable : dossier de modélisation, dictionnaire, MLD, contraintes, règles | Seujet | TERMINÉE ET VÉRIFIÉE | fichiers correspondants (voir lignes 1-6) | — | Revue |
+| Déploiement public avec URL testée | Dossier / état projet | NON TERMINÉE (BLOQUÉ) | Configurations prêtes : `Dockerfile`, `render.yaml`, `Procfile` | Connexion à un compte d'hébergement (Streamlit Cloud/Render) avec secrets `DATABASE_URL`/`SECRET_KEY` | Test public de l'URL + parcours admin/chef/membre |
+
+**Conclusion** : le périmètre fonctionnel principal est réalisé et testé localement sur la base MySQL dédiée (`freedb_qBrrljLI`, 12 tables). Les écarts restants : exports PDF/Word des livrables (format imposé), complétude des maquettes d'écrans, et le déploiement public (T13, bloquant sans accès compte hébergeur).

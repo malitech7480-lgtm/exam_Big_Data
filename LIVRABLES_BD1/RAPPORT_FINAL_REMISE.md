@@ -71,8 +71,7 @@ notifications. Documents de référence non modifiés : `Seujet.docx`,
 
 ## 9. Limites restantes
 - Déploiement public non finalisé (authentification hébergeur requise).
-- Aucune : les 30 requêtes SQL ont été exécutées en lecture seule sur la base finale.
-- Vérification de la connectivité MySQL FreeDB depuis l’hébergeur choisi.
+- La connectivité MySQL FreeDB depuis l’hébergeur choisi reste à vérifier lors du déploiement.
 
 ## 10. Conclusion
 La plateforme est fonctionnelle localement, couverte par 22 tests avec MySQL et reliée à la base

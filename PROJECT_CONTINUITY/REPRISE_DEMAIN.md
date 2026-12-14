@@ -17,7 +17,7 @@
 ### Prochaine priorité
 - Débloquer T13 : authentification sur un hébergeur (Streamlit Community Cloud ou Render),
   configurer `DATABASE_URL` et `SECRET_KEY`, puis vérifier l’URL publique et les parcours.
-- Finaliser la relecture des livrables académiques (T14).
+- T14 (relecture finale des livrables académiques et de la matrice) : terminée.
 
 ### Dernier état publié
 - Commit `96de557` sur `origin/main` (2026-12-14).

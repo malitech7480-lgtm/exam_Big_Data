@@ -13,6 +13,7 @@
 - 12 tables, dont `document_blob` ; migration non destructive disponible.
 - Tests : 19 passed/3 skipped sans MySQL ; **22 passed** avec MySQL ; AppTest base réelle OK.
 - Déploiement public non finalisé : aucun accès authentifié à un hébergeur.
+- Relecture finale des livrables académiques (T14) : terminée.
 - Secrets uniquement dans `.env` / interface cloud ; jamais dans Git.
 
 ## Commandes utiles
@@ -40,4 +41,4 @@ python scripts/seed_demo.py
 ## Prochaines étapes
 1. Débloquer T13 : connexion à Streamlit Community Cloud ou Render, secrets
    `DATABASE_URL`/`SECRET_KEY`, test de l’URL publique.
-2. Relecture finale des livrables académiques (T14).
+(T14 — relecture finale des livrables académiques — est terminée.)

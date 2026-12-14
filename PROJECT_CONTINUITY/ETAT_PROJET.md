@@ -35,6 +35,11 @@
 - Total attendu avec MySQL : **22 tests passés**.
 - `python3 scripts/verify_sql_queries.py` : **30/30 requêtes SQL** exécutées en lecture seule.
 
+## Suivi
+- T14 (relecture des livrables académiques et de la matrice) : **terminée** (structure des
+  livrables corrigée dans `LIVRABLES_BD1/README.md`, progression `LIVRABLES_BD1/09_SUIVI/PROGRESSION.md`
+  à jour, sections incohérentes nettoyées).
+
 ## Risques / blocages connus
 - **Déploiement public non finalisé** : aucun accès authentifié à Streamlit Community Cloud,
   Render, Railway, Fly, Heroku ou Vercel. Les fichiers `Dockerfile`, `render.yaml` et `Procfile`
