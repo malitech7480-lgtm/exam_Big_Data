@@ -46,6 +46,8 @@
   Render, Railway, Fly, Heroku ou Vercel. Les fichiers `Dockerfile`, `render.yaml` et `Procfile`
   sont préparés ; une connexion au compte d’hébergement reste nécessaire.
 - **URL de démonstration temporaire (cloudflared)** : `https://flashing-icon-advertisers-achievement.trycloudflare.com/`
-  (test public de connexion admin réussi ; URL non permanente, ne pas considérer comme livraison).
+  (test public de connexion admin réussi ; test navigateur : page chargée, login admin OK,
+  login chef OK, menu « Utilisateurs » masqué pour un non-admin ; URL non permanente, ne pas
+  considérer comme livraison).
 - Connectivité FreeDB depuis certains hébergeurs à confirmer (le port MySQL doit être joignable).
 - Ne jamais committer `.env`, `.streamlit/secrets.toml`, sauvegardes ou tokens.

@@ -59,3 +59,13 @@ tags: []
   `30_requetes_sql.sql`, `migration_document_blob.sql` hors de `LIVRABLES_BD1/05_SQL` et
   `LIVRABLES_BD1/06_SQL`) et du shim `scripts/create_demo_data.py` (doublon de `scripts/seed_demo.py`).
 - **Docker** : build de l'image validé (`docker build -t bd1-exam-check .` → OK).
+
+## 2026-12-14 (validation publique via tunnel cloudflared)
+- **Objectif** : vérifier l'URL de démonstration temporaire avec un vrai navigateur (Playwright/Chrome).
+- **URL** : `https://flashing-icon-advertisers-achievement.trycloudflare.com/` (tunnel cloudflared
+  temporaire, non permanent).
+- **Résultats** : `/_stcore/health` → `ok` ; page Streamlit chargée ; login admin
+  (`admin@example.com`) OK ; login chef (`chef@example.com`) OK ; menu « Utilisateurs » masqué pour
+  un non-admin (RBAC respecté). Aucune erreur console constatée.
+- **Limite** : tunnel temporaire (quick tunnel), non une livraison permanente ; T13 reste bloqué
+  sans accès à un compte hébergeur.
