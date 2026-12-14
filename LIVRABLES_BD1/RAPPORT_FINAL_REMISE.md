@@ -33,19 +33,20 @@ Présents sous `LIVRABLES_BD1/` : audits, études/besoins, MCD/MLD/contraintes/d
 - Lancement app : démarrage Flask dev vérifié (arrêt manuel après démarrage).
 
 ## 8. Liens
-- **GitHub** : https://github.com/malitech7480-lgtm/exam_Big_Data.git (branche `main`, synchronisée). Dernier commit poussé : `fbcd843` (ajout `streamlit_app.py`, Streamlit dans `requirements.txt`).
+- **GitHub** : https://github.com/malitech7480-lgtm/exam_Big_Data.git (branche `main`, synchronisée). Commits récents incluent `6d0f6a4` (Streamlit étendu : projets, tâches, mdp, admin lecture) et `fbcd843` (entrée Streamlit initiale).
 - **App publique (Flask)** : aucune URL vérifiée (non déployée).
-- **App Streamlit** : point d’entrée `streamlit_app.py` ajouté (lecture `DATABASE_URL` ou `st.secrets["DATABASE_URL"]`). Déploiement Streamlit Community Cloud **non effectué** depuis cet environnement (nécessite action via l’interface Streamlit liée au compte GitHub).
+- **App Streamlit** : `streamlit_app.py` présent, pages (dashboard, projets, tâches, changement mdp, utilisateurs admin lecture, création projet simplifiée si ADMIN/CHEF_PROJET). Déploiement Streamlit Community Cloud **non effectué** depuis cet environnement (à faire via l’interface Streamlit avec Secrets `DATABASE_URL`).
 
 ## 9. Livrables disponibles (repères)
-- `LIVRABLES_BD1/00_AUDIT/*`, `01_ARCHITECTURE/*`, `02_PRESENTATION_PROJET/*`, `03_DOSSIER_TECHNIQUE/*`, `04_MODELISATION/*`, `05_SQL/*`, `06_INTERFACES/*`, `06_SQL/*` (dont `schema_mysql.sql`), `07_EXTENSIONS/*`, `07_TESTS/*`, `08_DEPLOIEMENT/*`, `09_SUIVI/*`, `RAPPORT_FINAL.md`, ce fichier.
+- `LIVRABLES_BD1/00_AUDIT/*`, `01_ARCHITECTURE/*`, `02_PRESENTATION_PROJET/*`, `03_DOSSIER_TECHNIQUE/*`, `04_MODELISATION/*`, `05_SQL/*`, `06_INTERFACES/*`, `06_SQL/*` (dont `schema_mysql.sql`), `07_EXTENSIONS/*`, `07_TESTS/*`, `08_DEPLOIEMENT/*`, `09_SUIVI/*`, scripts `scripts/create_admin.py`, `scripts/create_demo_data.py`, `RAPPORT_FINAL.md`, ce fichier.
 
 ## 10. Limites restantes
-- Déploiement public non réalisé (pas d’hébergeur configuré, pas d’URL testée).
-- Pas de migrations Alembic versionnées initialisées (schéma appliqué via SQL sur base existante).
-- CRUD métier complet (toutes entités en UI), permissions fines multi-organisation, notifications/documents en interface : non entièrement implémentés (au-delà du squelette et du changement de mot de passe).
-- Compte `admin@example.com` (mot de passe initial historique) doit être changé immédiatement via `/auth/change-password`.
-- Tests automatisés : 4 tests pytest passent (smoke + routes auth de base) ; couverture métier étendue à compléter.
+- Déploiement public (URL) non réalisé/testé.
+- Pas de migrations Alembic versionnées initialisées (schéma SQL appliqué manuellement).
+- CRUD/complet côté Streamlit limité (ex. pas d’édition avancée projets/tâches, pas de gestion complète équipes/orgs/commentaires/documents en UI) — à approfondir selon priorités sujet.
+- Mot de passe admin historique à changer (`/auth/change-password` ou équivalent Streamlit).
+- Couverture tests automatique limitée (4 tests Flask) ; pas de tests Streamlit automatisés complets dans ce dépôt.
+- Accès réseau FreeDB depuis certains hébergeurs cloud doit être vérifié au déploiement.
 
 ## 11. Instructions démonstration (rapide)
 1. `python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`
