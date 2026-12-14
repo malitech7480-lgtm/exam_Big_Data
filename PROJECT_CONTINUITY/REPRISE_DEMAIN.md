@@ -20,7 +20,7 @@
 - T14 (relecture finale des livrables académiques et de la matrice) : terminée.
 
 ### Dernier état publié
-- Commit `96de557` sur `origin/main` (2026-12-14).
+- Commit `8ec2d62` sur `origin/main` (2026-12-14 ; nettoyage GitHub, relecture T14, matrice de conformité complète).
 - Aucune URL publique permanente : T13 bloquée sans accès au compte d’hébergement.
 - URL de démonstration temporaire (cloudflared) : `https://flashing-icon-advertisers-achievement.trycloudflare.com/`
   (connexion admin testée ; non permanente).

@@ -6,6 +6,7 @@
 - **Dépôt** : `https://github.com/malitech7480-lgtm/exam_Big_Data.git`
 - **Branche** : `main`
 - **Base de référence des commits avant ce lot** : `f0a38b2`, `1bfe652`.
+- **Dernier commit** : `8ec2d62` (nettoyage GitHub, relecture T14, matrice de conformité complète).
 
 ## Architecture actuelle
 - **Interface principale** : `streamlit_app.py` (auth, dashboard, organisations, équipes, projets,
