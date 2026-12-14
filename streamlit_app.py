@@ -1,5 +1,6 @@
 import os
-from datetime import date, datetime
+from datetime import date
+from pathlib import Path
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -28,6 +29,16 @@ def get_engine():
 
 def get_session():
     return sessionmaker(bind=get_engine())()
+
+
+def get_upload_folder():
+    base = Path(__file__).resolve().parent
+    folder = os.environ.get("UPLOAD_FOLDER", "uploads")
+    p = Path(folder)
+    if not p.is_absolute():
+        p = base / p
+    p.mkdir(parents=True, exist_ok=True)
+    return p
 
 
 def init_session_state():
@@ -563,6 +574,98 @@ def page_notifications():
         st.info("Aucune notification.")
 
 
+def page_documents():
+    st.title("Documents")
+    st.caption("Fichiers stockés localement (dossier uploads). Sur Streamlit Cloud, prévoir stockage persistant externe.")
+    uid = st.session_state.user_id
+    db = get_session()
+    try:
+        projets = db.execute(text("SELECT id_projet, titre FROM projet ORDER BY titre")).fetchall()
+        taches = db.execute(text("SELECT id_tache, titre FROM tache ORDER BY id_tache DESC LIMIT 200")).fetchall()
+    finally:
+        db.close()
+    cibles = ["Aucun (annuler)"] + [f"PROJET:{p[0]} — {p[1]}" for p in projets] + [f"TACHE:{t[0]} — {t[1]}" for t in taches]
+    with st.expander("Téléverser un document"):
+        cible = st.selectbox("Rattacher à", cibles, key="doc_cible")
+        up = st.file_uploader("Fichier", key="doc_file")
+        if st.button("Envoyer le document"):
+            if cible == "Aucun (annuler)":
+                st.error("Choisissez un projet ou une tâche.")
+            elif not up:
+                st.error("Aucun fichier sélectionné.")
+            else:
+                try:
+                    import uuid
+
+                    safe_name = up.name.replace("/", "_").replace("\\", "_")
+                    stored = f"{uuid.uuid4().hex}_{safe_name}"
+                    dest = get_upload_folder() / stored
+                    dest.write_bytes(up.getvalue())
+                    id_projet = None
+                    id_tache = None
+                    if cible.startswith("PROJET:"):
+                        id_projet = int(cible.split(":", 1)[1].split(" —", 1)[0].strip())
+                    else:
+                        id_tache = int(cible.split(":", 1)[1].split(" —", 1)[0].strip())
+                    db_exec(
+                        "INSERT INTO document (nom_fichier, type_mime, taille_octets, chemin_stockage, id_utilisateur, id_projet, id_tache) "
+                        "VALUES (:nf,:tm,:sz,:cs,:uid,:ip,:it)",
+                        {
+                            "nf": safe_name,
+                            "tm": up.type or "application/octet-stream",
+                            "sz": len(up.getvalue()),
+                            "cs": stored,
+                            "uid": uid,
+                            "ip": id_projet,
+                            "it": id_tache,
+                        },
+                    )
+                    st.success("Document enregistré.")
+                    st.rerun()
+                except Exception as ex:
+                    st.error(f"Erreur : {ex}")
+
+    db = get_session()
+    try:
+        docs = db.execute(
+            text(
+                "SELECT d.id_document, d.nom_fichier, d.type_mime, d.taille_octets, d.date_upload, d.chemin_stockage, "
+                "d.id_utilisateur, d.id_projet, d.id_tache, u.prenom, u.nom "
+                "FROM document d JOIN utilisateur u ON u.id_utilisateur = d.id_utilisateur "
+                "ORDER BY d.id_document DESC LIMIT 200"
+            )
+        ).fetchall()
+    finally:
+        db.close()
+    if not docs:
+        st.info("Aucun document.")
+        return
+    for d in docs:
+        col1, col2, col3 = st.columns([3, 2, 2])
+        cible_txt = f"Projet #{d[7]}" if d[7] else f"Tâche #{d[8]}"
+        col1.markdown(f"**{d[1]}**  \n{cible_txt} — {d[9]} {d[10]} — {d[4]}")
+        col2.caption(f"{d[2]} ({d[3]} o)")
+        pfile = get_upload_folder() / str(d[5])
+        if pfile.exists():
+            col3.download_button("Télécharger", data=pfile.read_bytes(), file_name=d[1], key=f"dl_{d[0]}")
+        else:
+            col3.caption("Fichier absent (local)")
+        if is_admin() or d[6] == uid:
+            if st.button("Supprimer", key=f"rm_{d[0]}"):
+                try:
+                    if pfile.exists():
+                        pfile.unlink()
+                except Exception:
+                    pass
+                try:
+                    db_exec("DELETE FROM document WHERE id_document=:id", {"id": d[0]})
+                    st.success("Supprimé.")
+                    st.rerun()
+                except Exception as ex:
+                    st.error(f"Erreur : {ex}")
+        st.divider()
+
+
 def page_mot_de_passe():
     st.title("Changer mon mot de passe")
     with st.form("pwd_form"):
@@ -633,6 +736,7 @@ def main():
                 "Projets",
                 "Tâches",
                 "Activités / Journal",
+                "Documents",
                 "Notifications",
                 "Changer mot de passe",
                 "Utilisateurs (admin)",
@@ -657,6 +761,8 @@ def main():
         page_taches()
     elif page == "Activités / Journal":
         page_activites()
+    elif page == "Documents":
+        page_documents()
     elif page == "Notifications":
         page_notifications()
     elif page == "Changer mot de passe":

@@ -18,10 +18,10 @@ Vérifie ensuite : `git status`, `git log --oneline -10`, `git remote -v`.
 
 Ne recommence aucune tâche marquée **VERIFIED** sans raison (changement de besoin). Ne modifie pas `freedb_zTSUbT3l`. Ne commite pas de secrets.
 
-### État au moment de l’arrêt (checkpoint)
-- **Dernier commit local** : `6a65814` (chore: add PROJECT_CONTINUITY checkpoint files). Précédents: `369a2e4`, `15ad129`, …
-- **Travail en cours** : continuité posée ; développement Streamlit (org/équipes/projets/tâches/activités/mdp/admin lecture) présent mais fonctionnalités sujet encore incomplètes (documents, notifications UI, permissions fines, affectations UI complètes, etc.).
-- **Prochaine tâche prioritaire (suggérée)** : T03 (relire `Seujet.docx` + matrice) puis T04/T05/T10 (durcir permissions côté serveur dans `streamlit_app.py`, compléter écrans clés).
+### État au moment de l’arrêt (checkpoint 2026-03-13)
+- **Dernier commit local attendu après ce tour** : à créer (modifs `streamlit_app.py`, `PROJECT_CONTINUITY/*`). Vérifier avec `git log --oneline -3`.
+- **Travail fait ce tour** : membres d’équipe (ajout + liste), affectations tâches (ajout + liste), page Notifications (lecture + marquer lues), tests `pytest` OK (4 passed).
+- **Prochaine tâche prioritaire (suggérée)** : T03 (confronter `Seujet.docx` + `MATRICE_CONFORMITE_SUJET.md`), puis T08 (documents upload/list/download), T10 (permissions/filtrage par organisation côté Streamlit), T11 (tests élargis).
 - **Commandes utiles** :
   ```bash
   cd /home/anonymous/Documents/data_base/Examen
@@ -29,7 +29,7 @@ Ne recommence aucune tâche marquée **VERIFIED** sans raison (changement de bes
   git log --oneline -5
   python3 -m pytest -q
   ```
-- **Blocages connus** : déploiement Streamlit Cloud nécessite action humaine (compte, Secrets `DATABASE_URL`). Accès réseau FreeDB depuis cloud à tester. Pas de push effectué dans ce checkpoint si réseau/auth non vérifié ici — vérifier avant de clore la journée.
+- **Blocages connus** : déploiement Streamlit Cloud = action humaine (Secrets `DATABASE_URL`). Documents sur disque local non adaptés au cloud sans stockage persistant — à concevoir.
 
 ### Règle de fin de session
 Avant d’arrêter : commit + push si possible, mettre à jour ce fichier (état réel, prochain pas, commits). Ne jamais laisser un travail important non décrit ici.
