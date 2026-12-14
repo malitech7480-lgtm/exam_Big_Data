@@ -196,6 +196,36 @@ def page_equipes():
                                 st.rerun()
                             except Exception as ex:
                                 st.error(f"Erreur : {ex}")
+        st.divider()
+        st.subheader("Membres d’équipe (administration)")
+        db = get_session()
+        try:
+            equipes = db.execute(text("SELECT id_equipe, nom_equipe FROM equipe ORDER BY nom_equipe")).fetchall()
+            users = db.execute(
+                text("SELECT id_utilisateur, prenom, nom, email FROM utilisateur WHERE actif = 1 ORDER BY nom, prenom")
+            ).fetchall()
+        finally:
+            db.close()
+        if equipes and users:
+            with st.form("add_membre_equipe"):
+                eq_m = st.selectbox("Équipe", options=[(e[0], e[1]) for e in equipes], format_func=lambda x: x[1])
+                u_m = st.selectbox(
+                    "Utilisateur",
+                    options=[(u[0], f"{u[1]} {u[2]} ({u[3]})") for u in users],
+                    format_func=lambda x: x[1],
+                )
+                if st.form_submit_button("Ajouter le membre à l’équipe"):
+                    try:
+                        db_exec(
+                            "INSERT INTO equipe_membre (id_equipe, id_utilisateur) VALUES (:eid,:uid)",
+                            {"eid": eq_m[0], "uid": u_m[0]},
+                        )
+                        st.success("Membre ajouté (ou déjà présent selon contraintes DB).")
+                        st.rerun()
+                    except Exception as ex:
+                        st.error(f"Erreur (doublon ou contrainte ?) : {ex}")
+        else:
+            st.caption("Ajoutez au moins une équipe et un utilisateur actif pour gérer les membres.")
     db = get_session()
     try:
         rows = db.execute(
@@ -210,6 +240,36 @@ def page_equipes():
         st.dataframe([{"ID": r[0], "Équipe": r[1], "Organisation": r[2], "Description": (r[3] or "")[:80]} for r in rows], use_container_width=True)
     else:
         st.info("Aucune équipe.")
+    if is_admin() and rows:
+        with st.expander("Voir les membres d’une équipe"):
+            db = get_session()
+            try:
+                eq_list = db.execute(text("SELECT id_equipe, nom_equipe FROM equipe ORDER BY nom_equipe")).fetchall()
+            finally:
+                db.close()
+            eq_sel = st.selectbox("Équipe", options=[(e[0], e[1]) for e in eq_list], format_func=lambda x: x[1], key="eq_view")
+            db = get_session()
+            try:
+                mems = db.execute(
+                    text(
+                        "SELECT u.id_utilisateur, u.prenom, u.nom, u.email, em.date_adhesion "
+                        "FROM equipe_membre em JOIN utilisateur u ON u.id_utilisateur = em.id_utilisateur "
+                        "WHERE em.id_equipe = :eid ORDER BY u.nom"
+                    ),
+                    {"eid": eq_sel[0]},
+                ).fetchall()
+            finally:
+                db.close()
+            if mems:
+                st.dataframe(
+                    [
+                        {"ID": m[0], "Prénom": m[1], "Nom": m[2], "Email": m[3], "Adhésion": str(m[4])}
+                        for m in mems
+                    ],
+                    use_container_width=True,
+                )
+            else:
+                st.caption("Aucun membre dans cette équipe.")
 
 
 def page_projets():
@@ -364,6 +424,56 @@ def page_taches():
                                 st.rerun()
                             except Exception as ex:
                                 st.error(f"Erreur : {ex}")
+        st.divider()
+        st.subheader("Affecter un utilisateur à une tâche (tache_assignee)")
+        db = get_session()
+        try:
+            tlist = db.execute(
+                text("SELECT id_tache, titre FROM tache ORDER BY id_tache DESC LIMIT 200")
+            ).fetchall()
+            ulist = db.execute(
+                text("SELECT id_utilisateur, prenom, nom FROM utilisateur WHERE actif = 1 ORDER BY nom")
+            ).fetchall()
+        finally:
+            db.close()
+        if tlist and ulist:
+            with st.form("assign_tache"):
+                ta = st.selectbox("Tâche", options=[(t[0], f"#{t[0]} {t[1]}") for t in tlist], format_func=lambda x: x[1])
+                ua = st.selectbox("Utilisateur", options=[(u[0], f"{u[1]} {u[2]}") for u in ulist], format_func=lambda x: x[1])
+                if st.form_submit_button("Affecter"):
+                    try:
+                        db_exec(
+                            "INSERT INTO tache_assignee (id_tache, id_utilisateur) VALUES (:t,:u)",
+                            {"t": ta[0], "u": ua[0]},
+                        )
+                        st.success("Affectation enregistrée.")
+                        st.rerun()
+                    except Exception as ex:
+                        st.error(f"Erreur (déjà affecté ?) : {ex}")
+            tid_view = st.selectbox(
+                "Voir affectations pour la tâche", options=[(t[0], f"#{t[0]} {t[1]}") for t in tlist], format_func=lambda x: x[1], key="tass_view"
+            )
+            db = get_session()
+            try:
+                ass = db.execute(
+                    text(
+                        "SELECT u.prenom, u.nom, u.email, ta.date_affectation "
+                        "FROM tache_assignee ta JOIN utilisateur u ON u.id_utilisateur = ta.id_utilisateur "
+                        "WHERE ta.id_tache = :id ORDER BY u.nom"
+                    ),
+                    {"id": tid_view[0]},
+                ).fetchall()
+            finally:
+                db.close()
+            if ass:
+                st.dataframe(
+                    [{"Prénom": a[0], "Nom": a[1], "Email": a[2], "Depuis": str(a[3])} for a in ass],
+                    use_container_width=True,
+                )
+            else:
+                st.caption("Aucune affectation pour cette tâche.")
+        else:
+            st.caption("Besoin d’au moins une tâche et un utilisateur actif.")
 
 
 def page_activites():
@@ -413,6 +523,44 @@ def page_activites():
                     st.rerun()
                 except Exception as ex:
                     st.error(f"Erreur : {ex}")
+
+
+def page_notifications():
+    st.title("Notifications")
+    uid = st.session_state.user_id
+    db = get_session()
+    try:
+        rows = db.execute(
+            text(
+                "SELECT id_notification, message, type_notification, statut_lecture, date_creation "
+                "FROM notification WHERE id_utilisateur = :uid ORDER BY date_creation DESC LIMIT 100"
+            ),
+            {"uid": uid},
+        ).fetchall()
+    finally:
+        db.close()
+    if rows:
+        st.dataframe(
+            [
+                {"ID": r[0], "Message": r[1], "Type": r[2], "Statut": r[3], "Date": str(r[4])}
+                for r in rows
+            ],
+            use_container_width=True,
+        )
+        non_lues = [r[0] for r in rows if r[3] == "NON_LU"]
+        if non_lues and st.button("Marquer toutes comme lues (cette liste)"):
+            try:
+                for nid in non_lues:
+                    db_exec(
+                        "UPDATE notification SET statut_lecture='LU' WHERE id_notification=:id AND id_utilisateur=:uid",
+                        {"id": nid, "uid": uid},
+                    )
+                st.success("Mises à jour effectuées.")
+                st.rerun()
+            except Exception as ex:
+                st.error(f"Erreur : {ex}")
+    else:
+        st.info("Aucune notification.")
 
 
 def page_mot_de_passe():
@@ -485,6 +633,7 @@ def main():
                 "Projets",
                 "Tâches",
                 "Activités / Journal",
+                "Notifications",
                 "Changer mot de passe",
                 "Utilisateurs (admin)",
             ],
@@ -508,6 +657,8 @@ def main():
         page_taches()
     elif page == "Activités / Journal":
         page_activites()
+    elif page == "Notifications":
+        page_notifications()
     elif page == "Changer mot de passe":
         page_mot_de_passe()
     elif page == "Utilisateurs (admin)":

@@ -6,13 +6,14 @@ tags: []
 
 # État du projet (source de vérité)
 
-- **Date de mise à jour** : 2026-03-12 (session agent)
+- **Date de mise à jour** : 2026-03-13 (session nocturne — reprise)
 - **Projet** : Plateforme de gestion collaborative de projets/tâches/activités (BD1 M1 IA DIT)
 - **Répertoire** : `/home/anonymous/Documents/data_base/Examen`
 - **Dépôt** : `https://github.com/malitech7480-lgtm/exam_Big_Data.git`
-- **Branche** : `main`
-- **Dernier commit (local)** : `369a2e4` feat: Streamlit org/equipes/taches/activites + matrice conformite (vérifier `git log` pour commits suivants si ajoutés)
-- **Synchronisation GitHub** : à vérifier (`git status`, `git log origin/main` si remote accessible)
+- **Branche** : `main` (à jour avec `origin/main` selon `git status`)
+- **Dernier commit (HEAD local)** : `d6801a8` — chore: update reprise note after checkpoint push (précédents : `6a65814`, `369a2e4`, `15ad129`, …)
+- **Synchronisation GitHub** : `git status` propre, branche alignée (vérifié à cette session).
+
 
 ## Architecture actuelle (constat)
 - **Backend Flask** : `app.py`, `app/` (auth, main), `config.py`, modèles SQLAlchemy dans `app/models.py` (Utilisateur, Organisation, Equipe, Projet, Tache, Activite, Notification ; **tables associatives et Document absents du ORM** malgré schéma SQL complet).
