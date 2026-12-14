@@ -230,6 +230,34 @@ def login_view() -> None:
                     st.success("Connexion réussie.")
                     st.rerun()
         st.divider()
+        with st.expander("Créer un compte"):
+            with st.form("signup_form"):
+                s_nom = st.text_input("Nom *", max_chars=100)
+                s_prenom = st.text_input("Prénom *", max_chars=100)
+                s_email = st.text_input("Email *", max_chars=150)
+                s_pwd = st.text_input("Mot de passe (8 min., minuscule + majuscule + chiffre)", type="password")
+                s_pwd2 = st.text_input("Confirmer le mot de passe *", type="password")
+                if st.form_submit_button("S'inscrire"):
+                    if s_pwd != s_pwd2:
+                        st.error("La confirmation du mot de passe ne correspond pas.")
+                    elif (
+                        len(s_pwd) < 8
+                        or not any(c.islower() for c in s_pwd)
+                        or not any(c.isupper() for c in s_pwd)
+                        or not any(c.isdigit() for c in s_pwd)
+                    ):
+                        st.error("Le mot de passe doit contenir au moins 8 caractères, une minuscule, une majuscule et un chiffre.")
+                    else:
+                        db = get_session()
+                        try:
+                            new_id = svc.create_user(db, s_nom, s_prenom, s_email, s_pwd)
+                            db.commit()
+                            st.success(f"Compte créé (ID {new_id}). Vous pouvez maintenant vous connecter avec votre email et votre mot de passe.")
+                        except Exception as ex:
+                            db.rollback()
+                            show_error("Inscription impossible.", ex)
+                        finally:
+                            db.close()
         st.caption(
             "Accès réservé aux comptes actifs. Les mots de passe sont stockés sous forme "
             "d'empreinte (Werkzeug PBKDF2), jamais en clair."

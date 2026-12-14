@@ -88,3 +88,34 @@ def test_cross_org_participant_sees_only_shared_project(seeded):
     assert "Projet A" not in projects
     menu = at.sidebar.radio[0].options
     assert "Organisations" not in menu
+
+
+def test_signup_form_present_on_login_page():
+    at = _app_test()
+    at.run()
+    assert not at.exception
+    labels = [getattr(t, "label", "") for t in at.text_input]
+    assert any("Nom *" in l for l in labels)
+    assert any("Prénom *" in l for l in labels)
+    assert any("Email *" in l for l in labels)
+    btn_labels = [getattr(b, "label", "") for b in at.button]
+    assert any("S'inscrire" in l for l in btn_labels)
+
+
+def test_signup_creates_user(seeded):
+    at = _app_test()
+    at.run()
+    inputs = {getattr(t, "label", ""): t for t in at.text_input}
+    inputs["Nom *"].set_value("Nouveau")
+    inputs["Prénom *"].set_value("Signe")
+    inputs["Email *"].set_value("signe@test.local")
+    inputs["Mot de passe (8 min., minuscule + majuscule + chiffre)"].set_value("MotDePasse123!")
+    inputs["Confirmer le mot de passe *"].set_value("MotDePasse123!")
+    for b in at.button:
+        if getattr(b, "label", "") == "S'inscrire":
+            b.click().run()
+            break
+    else:
+        pytest.fail("Bouton S'inscrire introuvable")
+    assert not at.exception
+    assert any("Compte créé" in str(e.value) for e in at.success)

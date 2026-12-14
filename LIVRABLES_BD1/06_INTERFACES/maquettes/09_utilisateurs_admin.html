@@ -1,0 +1,27 @@
+<!doctype html><html lang=fr><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Administration utilisateurs</title>
+<style>
+body{font-family:Arial,sans-serif;margin:0;background:#f5f7fb;color:#1f2a37}
+header{background:#1f4e79;color:#fff;padding:14px 20px;font-weight:700}
+.wrap{display:flex;min-height:calc(100vh - 52px)}
+nav{width:220px;background:#fff;border-right:1px solid #dbe3ef;padding:16px}
+nav a{display:block;padding:8px 10px;margin:4px 0;border-radius:6px;color:#1f4e79;text-decoration:none;background:#eef5fb}
+main{flex:1;padding:20px}
+.card{background:#fff;border:1px solid #dbe3ef;border-radius:10px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.kpi{background:#f7fbff;border:1px solid #d7e6f7;border-radius:8px;padding:12px}
+label{display:block;margin:8px 0 4px;font-size:13px} input,select,textarea{width:100%;padding:8px;border:1px solid #cfd9e6;border-radius:6px;box-sizing:border-box}
+.btn{display:inline-block;background:#1f4e79;color:#fff;padding:9px 14px;border-radius:6px;text-decoration:none;margin-top:10px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px} th,td{border-bottom:1px solid #e5ebf3;padding:8px;text-align:left} th{color:#1f4e79}
+.muted{color:#6b7280;font-size:12px}
+</style></head><body>
+<header>Plateforme nationale de gestion des projets — BD1</header>
+<div class=wrap>
+<nav>
+<a>Tableau de bord</a><a>Organisations</a><a>Équipes</a><a>Projets</a><a>Tâches</a><a>Activités</a><a>Documents</a><a>Notifications</a><a>Utilisateurs</a><a>Changer mot de passe</a>
+</nav><main>
+<h2>Administration — Utilisateurs</h2><div class=card><h3>Créer un utilisateur</h3>
+<label>Nom</label><input><label>Prénom</label><input><label>Email</label><input><label>Rôle</label><select><option>ADMIN</option><option>CHEF_PROJET</option><option>MEMBRE</option></select><a class=btn>Créer</a></div>
+<div class=card><h3>Utilisateurs</h3><table><tr><th>Nom</th><th>Email</th><th>Rôle</th><th>Actif</th><th>Action</th></tr>
+<tr><td>Admin Plateforme</td><td>admin@example.com</td><td>ADMIN</td><td>Oui</td><td><a class=btn>Modifier / Réinitialiser mdp</a></td></tr>
+<tr><td>Moussa Fall</td><td>membre@example.com</td><td>MEMBRE</td><td>Oui</td><td><a class=btn>Désactiver</a></td></tr></table></div></main></div></body></html>
