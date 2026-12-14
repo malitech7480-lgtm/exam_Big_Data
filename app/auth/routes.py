@@ -1,4 +1,6 @@
-from flask import render_template, redirect, url_for, flash, request
+import time
+
+from flask import render_template, redirect, url_for, flash, request, session
 from flask_login import login_user, logout_user, login_required, current_user
 from app import db
 from app.models import Utilisateur
@@ -10,13 +12,26 @@ def login():
     if current_user.is_authenticated:
         return redirect(url_for("main.dashboard"))
     if request.method == "POST":
+        now = time.time()
+        locked_until = float(session.get("login_locked_until", 0) or 0)
+        if locked_until > now:
+            flash("Trop de tentatives. Réessayez dans quelques minutes.", "danger")
+            return render_template("auth/login.html"), 429
         email = (request.form.get("email") or "").strip().lower()
         password = request.form.get("password") or ""
         user = Utilisateur.query.filter_by(email=email).first()
         if user and user.actif and user.check_password(password):
+            session.clear()
             login_user(user)
             return redirect(url_for("main.dashboard"))
-        flash("Identifiants invalides ou compte désactivé.", "danger")
+        attempts = int(session.get("login_attempts", 0) or 0) + 1
+        session["login_attempts"] = attempts
+        if attempts >= 5:
+            session["login_locked_until"] = now + 300
+            session["login_attempts"] = 0
+            flash("Trop de tentatives. Compte temporairement verrouillé 5 minutes.", "danger")
+        else:
+            flash("Identifiants invalides ou compte désactivé.", "danger")
     return render_template("auth/login.html")
 
 

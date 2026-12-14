@@ -1,36 +1,43 @@
----
-noteId: "d5ba13f0f76711f196983b9fb0ce4c21"
-tags: []
-
----
-
 # État du projet (source de vérité)
 
-- **Date de mise à jour** : 2026-03-13 (session nocturne — reprise)
-- **Projet** : Plateforme de gestion collaborative de projets/tâches/activités (BD1 M1 IA DIT)
+- **Date de mise à jour** : 2026-12-14
+- **Projet** : Plateforme de gestion collaborative de projets/tâches/activités (BD1, M1 IA & Data Science, DIT)
 - **Répertoire** : `/home/anonymous/Documents/data_base/Examen`
 - **Dépôt** : `https://github.com/malitech7480-lgtm/exam_Big_Data.git`
-- **Branche** : `main` (à jour avec `origin/main` selon `git status`)
-- **Dernier commit (HEAD local)** : `d6801a8` — chore: update reprise note after checkpoint push (précédents : `6a65814`, `369a2e4`, `15ad129`, …)
-- **Synchronisation GitHub** : `git status` propre, branche alignée (vérifié à cette session).
+- **Branche** : `main`
+- **Base de référence des commits avant ce lot** : `f0a38b2`, `1bfe652`.
 
+## Architecture actuelle
+- **Interface principale** : `streamlit_app.py` (auth, dashboard, organisations, équipes, projets,
+  tâches, activités, documents, notifications, changement de mot de passe, administration utilisateurs).
+- **RBAC** : `services.py` (périmètres multi-organisations, participants projets, affectations,
+  documents, notifications, contrôles serveur).
+- **Socle Flask conservé** : `app/` (login/logout, dashboard filtré, changement de mot de passe),
+  CSRF Flask-WTF, cookies `HttpOnly`/`SameSite`, en-têtes de sécurité, verrouillage après échecs.
+- **Base** : MySQL 8 / FreeDB, base dédiée `freedb_qBrrljLI` (12 tables avec `document_blob`).
+  La base étrangère `freedb_zTSUbT3l` n’est pas modifiée.
+- **Configuration** : `.env` local non versionné ; `DATABASE_URL`, `SECRET_KEY`, `UPLOAD_FOLDER`,
+  `ADMIN_PASSWORD`, `DEMO_PASSWORD`. Les secrets Streamlit peuvent venir de `st.secrets`.
 
-## Architecture actuelle (constat)
-- **Backend Flask** : `app.py`, `app/` (auth, main), `config.py`, modèles SQLAlchemy dans `app/models.py` (Utilisateur, Organisation, Equipe, Projet, Tache, Activite, Notification ; **tables associatives et Document absents du ORM** malgré schéma SQL complet).
-- **Frontend prioritaire démo** : `streamlit_app.py` (auth, dashboard, organisations, équipes, projets, tâches, activités/journal, changement mdp, liste utilisateurs admin). Lecture/écriture SQL directe via SQLAlchemy Engine (`get_engine()`).
-- **Base de données** : MySQL dédiée **`freedb_qBrrljLI`** sur `sql.freedb.tech:3306` (user `u_5Uj8hz`). Schéma référence : `LIVRABLES_BD1/06_SQL/schema_mysql.sql` (11 tables). Base étrangère **`freedb_zTSUbT3l`** non touchée.
-- **Configuration** : `.env` local (non committé), `DATABASE_URL=mysql+pymysql://...`, secrets Streamlit via `st.secrets` ou env.
+## État fonctionnel vérifié
+- Comptes de démonstration seedés : 6 utilisateurs, 2 organisations, 3 équipes, 3 projets,
+  8 tâches, activités, notifications et 2 documents en base.
+- CRUD Streamlit opérationnel : organisations (admin), équipes/membres, projets/participants,
+  tâches/affectations, activités/commentaires, documents (stockage `document_blob`), notifications.
+- Isolation des projets/tâches/documents par organisation et participation, avec contrôles serveur.
+- Menus Organisations et Utilisateurs masqués aux non-administrateurs.
+- Mot de passe admin historique rotaté ; aucun mot de passe en clair dans les fichiers versionnés.
 
-## État fonctionnel (résumé honnête)
-- **Flask** : login/logout, dashboard, changement mot de passe (route), 4 tests pytest passent.
-- **Streamlit** : pages principales listées ci-dessus ; création projet/tâche restreinte ADMIN/CHEF_PROJET ; ajout activité/commentaire ; pas de CRUD complet (édition/suppression avancée limitée), pas d’UI complète documents/notifications/equipe_membres/projet_utilisateur/tache_assignee au-delà du schéma.
-- **Sécurité** : mots de passe hashés (Werkzeug), rôles en session/lecture DB ; permissions fines par organisation et contrôles serveur côté Streamlit partiels (vérifier avant production).
-- **Déploiement** : Procfile + gunicorn présents ; Streamlit Cloud non déployé/testé publiquement (pas d’URL vérifiée).
-
-## Tests
-- `python3 -m pytest -q` → **4 passed, 1 warning** (état connu). Pas de suite Streamlit métier complète.
+## Tests vérifiés
+- `python3 -m pytest -q` : **19 passed, 3 skipped** (les 3 tests MySQL sont ignorés sans `TEST_MYSQL_URL`).
+- `TEST_MYSQL_URL=... python3 -m pytest tests/test_mysql_integration.py -q` : **3 passed**.
+- AppTest Streamlit sur la base FreeDB réelle : pages principales admin/chef/membre chargées sans exception.
+- Total attendu avec MySQL : **22 tests passés**.
+- `python3 scripts/verify_sql_queries.py` : **30/30 requêtes SQL** exécutées en lecture seule.
 
 ## Risques / blocages connus
-- Accès réseau FreeDB depuis hébergeurs cloud à vérifier (Streamlit Cloud/Render).
-- Pas de migrations Alembic versionnées initialisées.
-- Tokens/secrets : ne jamais committer `.env`, ne pas exposer mots de passe en clair.
+- **Déploiement public non finalisé** : aucun accès authentifié à Streamlit Community Cloud,
+  Render, Railway, Fly, Heroku ou Vercel. Les fichiers `Dockerfile`, `render.yaml` et `Procfile`
+  sont préparés ; une connexion au compte d’hébergement reste nécessaire.
+- Connectivité FreeDB depuis certains hébergeurs à confirmer (le port MySQL doit être joignable).
+- Ne jamais committer `.env`, `.streamlit/secrets.toml`, sauvegardes ou tokens.

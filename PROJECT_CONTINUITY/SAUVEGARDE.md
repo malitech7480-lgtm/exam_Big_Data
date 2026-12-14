@@ -13,7 +13,9 @@ tags: []
 
 ## Secrets
 - Ne jamais committer `.env`. Conserver localement une copie sécurisée hors dépôt si nécessaire (attention aux accès).
-- Sur Streamlit Cloud : Secrets `DATABASE_URL` uniquement dans l’interface.
+- Sur Streamlit Cloud / Render : secrets `DATABASE_URL` et `SECRET_KEY` dans l’interface ;
+  ne jamais les écrire dans un fichier versionné.
+- Le mot de passe admin historique a été rotaté le 2026-12-14 ; ne pas réutiliser les anciennes valeurs.
 
 ## Base MySQL (FreeDB — projet)
 - Base : `freedb_qBrrljLI` (ne pas toucher `freedb_zTSUbT3l`).

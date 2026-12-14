@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Requête refusée{% endblock %}
+{% block content %}
+<div class="alert alert-danger">
+  <h1 class="h4">Requête refusée</h1>
+  <p class="mb-0">Jeton de sécurité invalide ou expiré. Rechargez la page puis réessayez.</p>
+</div>
+<a href="{{ url_for('auth.login') }}">Retour à la connexion</a>
+{% endblock %}

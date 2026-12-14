@@ -1,26 +1,23 @@
-# Rapport connexion FreeDB (MySQL) — 2026-12-13
+# Rapport connexion FreeDB (MySQL) — état au 2026-12-14
 
-## Identifiants utilisés (local .env, non committé)
-- Hôte : `sql.freedb.tech`
-- Port : `3306`
-- Base : `freedb_zTSUbT3l`
-- Utilisateur : `u_HGjMtC`
-- Mot de passe : fourni par l’utilisateur, stocké uniquement dans `.env` local.
+## Base dédiée au projet
+- Hôte : `sql.freedb.tech`, port `3306`.
+- Base : `freedb_qBrrljLI` (base dédiée au projet).
+- Identifiants : uniquement dans `.env` local, jamais versionnés ni recopiés dans les rapports.
+- Connexion SQLAlchemy/PyMySQL vérifiée.
+- **12 tables** projet : `organisation`, `utilisateur`, `equipe`, `equipe_membre`, `projet`,
+  `projet_utilisateur`, `tache`, `tache_assignee`, `activite`, `document`, `document_blob`,
+  `notification`.
 
-## Tests effectués
-1. `python3 scripts/test_db_connection.py` → **OK** : connexion MySQL établie (`SELECT 1` implicite via SQLAlchemy engine connect réussi).
-2. Inspection tables (`SHOW TABLES`) → la base contient **déjà 14 tables** d’un autre domaine (ex. `professeur`, `classe`, `seance_prevue`, etc.), **sans lien** avec le schéma « plateforme projets/tâches/activités ».
+## Ancienne base découverte
+- `freedb_zTSUbT3l` contenait des tables d’un autre domaine.
+- Elle n’a **pas** été modifiée ni utilisée pour le projet.
+- Le script `schema_mysql.sql` contient des `DROP TABLE` : il ne doit jamais être lancé sur une
+  base existante sans sauvegarde et autorisation explicite.
 
-## Conclusion
-- La connexion technique à FreeDB fonctionne.
-- **Risque majeur** : exécuter `schema_mysql.sql` (DROP TABLE …) **détruirait/supprimerait** les tables existantes. C’est **interdit** sans autorisation explicite et non souhaitable.
-- Pour ce projet académique, deux options :
-  1. **Option A (recommandée)** : utiliser une **autre base MySQL dédiée** (ou demander à FreeDB un nouveau store/base si disponible) et y appliquer `LIVRABLES_BD1/06_SQL/schema_mysql.sql`.
-  2. **Option B** : si vous insistez pour utiliser cette base, je peux **générer un script ALTER/CREATE sans DROP** pour ajouter uniquement les tables manquantes du projet, en prenant soin des conflits de noms — mais cela nécessite une analyse fine et une validation, et peut entrer en conflit avec des conventions existantes.
-
-## Recommandation immédiate
-Fournir un **nouveau** `DATABASE_URL` vers une base MySQL vide/dédiée au projet, puis relancer :
-- test connexion
-- exécution `schema_mysql.sql` (après accord) ou `flask db upgrade`
-- `scripts/create_admin.py`
-- lancement app + vérification CRUD minimale
+## Incidents / précautions
+- Le mot de passe admin applicatif historique a été rotaté.
+- Les secrets base de données ne doivent apparaître ni dans les rapports, ni dans Git, ni dans
+  les journaux.
+- La connectivité MySQL depuis un hébergeur (Streamlit Cloud/Render) reste à vérifier lors du
+  déploiement.

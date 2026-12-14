@@ -142,6 +142,13 @@ CREATE TABLE IF NOT EXISTS document (
     )
 );
 
+CREATE TABLE IF NOT EXISTS document_blob (
+    id_document          BIGINT       PRIMARY KEY
+        REFERENCES document(id_document) ON DELETE CASCADE,
+    contenu              BYTEA        NOT NULL,
+    sha256               CHAR(64)     NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS notification (
     id_notification      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     id_utilisateur       BIGINT       NOT NULL

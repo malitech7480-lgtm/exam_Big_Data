@@ -1,28 +1,28 @@
----
-noteId: "b13f2140f76811f196983b9fb0ce4c21"
-tags: []
-
----
-
 # Reprise demain (à lire en premier)
 
 ## INSTRUCTIONS POUR LA PROCHAINE SESSION
 
-Reprends la mission BD1 à partir de l’état sauvegardé. Lis d’abord :
-1. `PROJECT_CONTINUITY/ETAT_PROJET.md`
-2. `PROJECT_CONTINUITY/TASK_BOARD.md`
-3. `PROJECT_CONTINUITY/JOURNAL_TRAVAIL.md` (dernières entrées)
-4. `PROJECT_CONTINUITY/AGENTS_STATUS.md`
+1. Lire `PROJECT_CONTINUITY/ETAT_PROJET.md`, `TASK_BOARD.md`, `JOURNAL_TRAVAIL.md`.
+2. Vérifier `git status`, `git log --oneline -10`, `git remote -v`.
+3. Relancer `python3 -m pytest -q` puis les tests MySQL avec une base `_test`.
+4. Ne pas modifier `freedb_zTSUbT3l`. Ne jamais committer `.env`/secrets.
 
-Vérifie ensuite : `git status`, `git log --oneline -10`, `git remote -v`.
+### État au 2026-12-14
+- Application Streamlit complète et testée sur FreeDB (RBAC multi-organisations, projets, tâches,
+  affectations, activités, documents persistés en base, notifications).
+- Socle Flask durci (CSRF, cookies, en-têtes, verrouillage login, dashboard filtré).
+- **22 tests** attendus avec MySQL (`19 passed, 3 skipped` sans `TEST_MYSQL_URL`).
+- Fichiers de déploiement prêts : `Dockerfile`, `render.yaml`, `Procfile`.
 
-Ne recommence aucune tâche marquée **VERIFIED** sans raison (changement de besoin). Ne modifie pas `freedb_zTSUbT3l`. Ne commite pas de secrets.
+### Prochaine priorité
+- Débloquer T13 : authentification sur un hébergeur (Streamlit Community Cloud ou Render),
+  configurer `DATABASE_URL` et `SECRET_KEY`, puis vérifier l’URL publique et les parcours.
+- Finaliser la relecture des livrables académiques (T14).
 
-### État au moment de l’arrêt (checkpoint 2026-03-13, fin de tour autonomie)
-- **Commits récents** : `1bfe652` (RBAC org + projet_utilisateur), `d966b72` (documents), `a39caef`, `d6801a8`, …
-- **Fait ce tour** : filtres par organisation (dashboard/projets/tâches), Organisations admin-only, création projets/tâches limitée périmètre org sauf admin, association `projet_utilisateur`, page Documents déjà en place.
-- **Prochaine tâche prioritaire** : T11 (tests élargis), puis T08 notes cloud, T03/T14 docs/matrice. Déploiement Streamlit Cloud = action humaine (Secrets).
-- **Commandes** : `git status`, `git log --oneline -5`, `python3 -m pytest -q`.
-
-### Règle de fin de session
-Checkpoint + push faits pour ce lot. Continuer par tests puis documentation/deploiement doc.
+### Commandes utiles
+```bash
+python3 -m pytest -q
+TEST_MYSQL_URL='mysql+pymysql://USER:PASSWORD@127.0.0.1:3308/DBNAME_test?charset=utf8mb4' \
+  python3 -m pytest tests/test_mysql_integration.py -q
+streamlit run streamlit_app.py
+```

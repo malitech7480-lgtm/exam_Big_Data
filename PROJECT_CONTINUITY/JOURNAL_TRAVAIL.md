@@ -22,3 +22,15 @@ tags: []
 - **Fichiers** : `streamlit_app.py` (membres équipe, affectations `tache_assignee`, page Notifications), `PROJECT_CONTINUITY/ETAT_PROJET.md`.
 - **Résultat** : `py_compile` OK, `pytest -q` : 4 passed, 1 warning. Modifications locales non committées à ce point (à sauvegarder).
 - **Reste** : documents/upload UI, permissions fines par organisation, tests étendus, déploiement Cloud.
+
+## 2026-12-14 (session de finalisation)
+- **Objectif** : corriger le crash RBAC, compléter l’application, sécuriser Flask, tester et documenter.
+- **Fichiers** : `services.py` (nouveau), `streamlit_app.py` (réécriture), `scripts/seed_demo.py`,
+  tests (`conftest.py`, `test_services.py`, `test_app_pages.py`, `test_mysql_integration.py`),
+  `app/__init__.py`, `app/models.py`, `app/main/routes.py`, `config.py`, `requirements.txt`,
+  `Dockerfile`, `render.yaml`, `Procfile`, docs.
+- **Base** : création non destructive de `document_blob` ; seed sur `freedb_qBrrljLI`.
+- **Résultats** : `pytest` 19 passed/3 skipped sans MySQL ; 3/3 tests MySQL ; AppTest réel OK.
+- **Sécurité** : ancien mot de passe admin rotaté ; purge des mentions en clair dans les docs ;
+  CSRF/cookies/en-têtes Flask ; contrôles RBAC serveur.
+- **Reste** : déploiement public (accès compte hébergeur requis) et relecture finale des livrables.

@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: bd1-gestion-projets
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /_stcore/health
+    autoDeploy: true
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: DEMO_PASSWORD
+        sync: false
+      - key: UPLOAD_FOLDER
+        value: /tmp/uploads
+      - key: PYTHONUNBUFFERED
+        value: "1"

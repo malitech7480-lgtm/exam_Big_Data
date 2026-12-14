@@ -1,10 +1,44 @@
+# Secrets — ne jamais versionner
 .env
-__pycache__/
-*.pyc
-instance/
-uploads/
-*.db
-.migrations_cache/
-.DS_Store
+.env.*
+!.env.example
+!**/.env.example
+.streamlit/secrets.toml
+PROJECT_CONTINUITY/CREDENTIALS.local.md
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Environnements / caches
 .venv/
 venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+instance/
+.notebook/
+.opencode/
+
+# Données locales
+*.db
+*.sqlite
+*.sqlite3
+uploads/*
+!uploads/.gitkeep
+backups/
+*.log
+*.sql.gz
+*.dump
+sauvegardes/*.sql
+
+# OS / éditeurs
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

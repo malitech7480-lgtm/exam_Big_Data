@@ -1,6 +1,6 @@
 -- ============================================================
--- 30 requêtes SQL (PostgreSQL) — Plateforme gestion projets
--- Conforme au schéma : schema_postgresql.sql
+-- 30 requêtes SQL (MySQL 8 / PostgreSQL) — Plateforme gestion projets
+-- Compatibles avec les schémas fournis ; requêtes en lecture seule.
 -- ============================================================
 
 -- =========================
@@ -162,7 +162,7 @@ SELECT p.id_projet, p.titre,
 FROM projet p
 LEFT JOIN tache t ON t.id_projet = p.id_projet
 GROUP BY p.id_projet, p.titre
-ORDER BY avancement_moyen DESC NULLS LAST;
+ORDER BY (avancement_moyen IS NULL), avancement_moyen DESC;
 
 -- A03 — Projets en retard (date_fin_prevue < aujourd’hui et statut != TERMINE)
 SELECT p.id_projet, p.titre, p.statut, p.date_fin_prevue, e.nom_equipe

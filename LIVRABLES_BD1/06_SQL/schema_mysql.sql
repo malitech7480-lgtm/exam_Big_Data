@@ -1,11 +1,17 @@
 -- ============================================================
 -- Schéma MySQL — Plateforme gestion projets (cible FreeDB MySQL)
 -- Moteur recommandé: InnoDB, charset utf8mb4
+--
+-- ATTENTION : ce script est un script de (re)création complet avec DROP.
+-- Ne pas l'exécuter sur une base contenant des données utiles.
+-- Pour ajouter le stockage documentaire à une base existante, utiliser :
+--   LIVRABLES_BD1/06_SQL/migration_document_blob.sql
 -- ============================================================
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS document_blob;
 DROP TABLE IF EXISTS notification;
 DROP TABLE IF EXISTS document;
 DROP TABLE IF EXISTS activite;
@@ -145,6 +151,14 @@ CREATE TABLE document (
     CONSTRAINT fk_doc_user FOREIGN KEY (id_utilisateur) REFERENCES utilisateur(id_utilisateur),
     CONSTRAINT fk_doc_projet FOREIGN KEY (id_projet) REFERENCES projet(id_projet) ON DELETE CASCADE,
     CONSTRAINT fk_doc_tache FOREIGN KEY (id_tache) REFERENCES tache(id_tache) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE document_blob (
+    id_document          BIGINT       NOT NULL PRIMARY KEY,
+    contenu              LONGBLOB     NOT NULL,
+    sha256               CHAR(64)     NOT NULL,
+    CONSTRAINT fk_docblob_document FOREIGN KEY (id_document)
+        REFERENCES document(id_document) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE notification (

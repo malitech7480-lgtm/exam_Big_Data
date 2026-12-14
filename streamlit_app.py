@@ -1,880 +1,2015 @@
+"""Application Streamlit — Plateforme nationale de gestion des projets (BD1).
+
+Lancement local :
+    streamlit run streamlit_app.py
+
+Le stockage des documents est assuré en base de données (table document_blob),
+afin de rester persistant sur un hébergement à disque éphémère.
+"""
+from __future__ import annotations
+
 import os
-from datetime import date
+import time
+from datetime import date, datetime
 from pathlib import Path
 
 import streamlit as st
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
-from werkzeug.security import check_password_hash, generate_password_hash
 
-load_dotenv()
+import services as svc
 
-st.set_page_config(page_title="Plateforme Projets - BD1 (Streamlit)", layout="wide", page_icon="📋")
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
+
+st.set_page_config(
+    page_title="Plateforme Projets - BD1",
+    layout="wide",
+    page_icon="📋",
+    initial_sidebar_state="expanded",
+)
 
 
-def get_database_url():
+# ---------------------------------------------------------------------------
+# Infrastructure
+# ---------------------------------------------------------------------------
+def get_database_url() -> str:
     try:
         if "DATABASE_URL" in st.secrets:
-            return str(st.secrets["DATABASE_URL"])
+            return svc.normalize_database_url(str(st.secrets["DATABASE_URL"]))
     except Exception:
         pass
-    return os.environ.get("DATABASE_URL", "sqlite:///dev.db")
+    return svc.normalize_database_url(os.environ.get("DATABASE_URL", "sqlite:///dev.db"))
 
 
 @st.cache_resource
-def get_engine():
-    return create_engine(get_database_url(), pool_pre_ping=True)
+def get_engine(database_url: str):
+    return create_engine(database_url, pool_pre_ping=True, pool_recycle=1800)
 
 
 def get_session():
-    return sessionmaker(bind=get_engine())()
+    return sessionmaker(bind=get_engine(get_database_url()))()
 
 
-def get_upload_folder():
-    base = Path(__file__).resolve().parent
+def get_upload_folder() -> Path:
     folder = os.environ.get("UPLOAD_FOLDER", "uploads")
-    p = Path(folder)
-    if not p.is_absolute():
-        p = base / p
-    p.mkdir(parents=True, exist_ok=True)
-    return p
+    path = Path(folder)
+    if not path.is_absolute():
+        path = BASE_DIR / path
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
 
-def init_session_state():
-    for k, default in [
-        ("user_id", None),
-        ("user_nom", ""),
-        ("user_prenom", ""),
-        ("user_role", ""),
-        ("user_email", ""),
-        ("org_id", None),
-    ]:
-        if k not in st.session_state:
-            st.session_state[k] = default
+def init_session_state() -> None:
+    defaults = {
+        "user_id": None,
+        "user_nom": "",
+        "user_prenom": "",
+        "user_role": "",
+        "user_email": "",
+        "login_attempts": 0,
+        "login_locked_until": 0.0,
+    }
+    for key, default in defaults.items():
+        if key not in st.session_state:
+            st.session_state[key] = default
 
 
-def db_exec(sql, params=None):
-    db = get_session()
-    try:
-        db.execute(text(sql), params or {})
-        db.commit()
-    finally:
-        db.close()
+def is_admin() -> bool:
+    return st.session_state.get("user_role") == svc.ROLE_ADMIN
 
 
-def is_admin():
-    return st.session_state.get("user_role") == "ADMIN"
+def can_create_content() -> bool:
+    return svc.can_manage_org_content(st.session_state.get("user_role"))
 
 
-def login_view():
-    st.markdown("## Connexion")
-    st.caption("Plateforme nationale de gestion des projets, tâches et activités — BD1")
-    with st.form("login_form"):
-        email = st.text_input("Email")
-        password = st.text_input("Mot de passe", type="password")
-        submitted = st.form_submit_button("Se connecter", use_container_width=True)
-    if submitted:
-        email_n = (email or "").strip().lower()
+def current_uid() -> int:
+    return int(st.session_state.user_id)
+
+
+def user_org_ids(db) -> list[int]:
+    return svc.user_org_ids(db, current_uid())
+
+
+def user_org_id(db=None) -> int | None:
+    """Compatibilité : première organisation de l'utilisateur."""
+    if db is None:
         db = get_session()
         try:
-            row = db.execute(
-                text(
-                    "SELECT id_utilisateur, nom, prenom, email, mot_de_passe_hash, role, actif "
-                    "FROM utilisateur WHERE email=:e"
-                ),
-                {"e": email_n},
-            ).fetchone()
-            if not row or not row[6]:
-                st.error("Identifiants invalides ou compte désactivé.")
-                return
-            if not check_password_hash(row[4], password or ""):
-                st.error("Identifiants invalides.")
-                return
-            st.session_state.user_id = int(row[0])
-            st.session_state.user_nom = row[1]
-            st.session_state.user_prenom = row[2]
-            st.session_state.user_email = row[3]
-            st.session_state.user_role = row[5]
-            # Organisation “principale” : première équipe de l'utilisateur si existe
-            org_row = db.execute(
-                text(
-                    "SELECT e.id_organisation FROM equipe_membre em "
-                    "JOIN equipe e ON e.id_equipe = em.id_equipe "
-                    "WHERE em.id_utilisateur = :uid ORDER BY em.date_adhesion LIMIT 1"
-                ),
-                {"uid": st.session_state.user_id},
-            ).fetchone()
-            st.session_state.org_id = int(org_row[0]) if org_row else None
-            st.success("Connecté.")
-            st.rerun()
+            ids = svc.user_org_ids(db, current_uid())
         finally:
             db.close()
+    else:
+        ids = svc.user_org_ids(db, current_uid())
+    return ids[0] if ids else None
 
 
-def page_dashboard():
+def visible_project_ids(db) -> list[int]:
+    return svc.visible_project_ids(db, current_uid(), st.session_state.user_role)
+
+
+def visible_task_ids(db) -> list[int]:
+    return svc.visible_task_ids(db, current_uid(), st.session_state.user_role)
+
+
+def as_date(value) -> date:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value[:10])
+        except ValueError:
+            return date.today()
+    return date.today()
+
+
+def as_float(value, default: float = 0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def show_error(context: str, ex: Exception) -> None:
+    st.error(f"{context} Détail : {type(ex).__name__}: {str(ex)[:300]}")
+
+
+def task_stakeholders(db, task_id: int) -> set[int]:
+    pid = svc.task_project_id(db, task_id)
+    users = set(svc.task_assignee_ids(db, task_id))
+    if pid:
+        users.update(svc.project_participant_ids(db, pid))
+    return users
+
+
+def project_chef_ids(db, project_id: int) -> list[int]:
+    rows = db.execute(
+        text(
+            "SELECT id_utilisateur FROM projet_utilisateur "
+            "WHERE id_projet = :pid AND role_projet = 'CHEF_PROJET'"
+        ),
+        {"pid": int(project_id)},
+    ).fetchall()
+    return sorted({int(r[0]) for r in rows})
+
+
+def can_manage_project(db, project_id: int) -> bool:
+    return svc.user_can_manage_project(db, current_uid(), st.session_state.user_role, int(project_id))
+
+
+def can_manage_task(db, task_id: int) -> bool:
+    return svc.user_can_manage_task(db, current_uid(), st.session_state.user_role, int(task_id))
+
+
+def can_contribute_task(db, task_id: int) -> bool:
+    return svc.user_can_contribute_task(db, current_uid(), st.session_state.user_role, int(task_id))
+
+
+def can_manage_org(db, org_id: int) -> bool:
+    return svc.user_can_manage_org(db, current_uid(), st.session_state.user_role, int(org_id))
+
+
+def can_manage_team(db, team_id: int) -> bool:
+    return svc.user_can_manage_team(db, current_uid(), st.session_state.user_role, int(team_id))
+
+
+def require_login() -> None:
+    if st.session_state.get("user_id") is None:
+        st.warning("Veuillez vous connecter.")
+        st.stop()
+
+
+# ---------------------------------------------------------------------------
+# Authentification
+# ---------------------------------------------------------------------------
+def login_view() -> None:
+    left, center, right = st.columns([1, 1.4, 1])
+    with center:
+        st.markdown("## Connexion")
+        st.caption(
+            "Plateforme nationale de gestion des projets, tâches et activités — "
+            "Institution publique & ONG (BD1, M1 IA DIT)."
+        )
+        with st.form("login_form"):
+            email = st.text_input("Email", autocomplete="username")
+            password = st.text_input("Mot de passe", type="password", autocomplete="current-password")
+            submitted = st.form_submit_button("Se connecter", width="stretch")
+        if submitted:
+            now = time.time()
+            if float(st.session_state.get("login_locked_until", 0) or 0) > now:
+                st.error("Trop de tentatives. Réessayez dans quelques minutes.")
+            else:
+                db = get_session()
+                try:
+                    row = svc.authenticate(db, email, password)
+                except Exception as ex:
+                    show_error("Connexion à la base impossible.", ex)
+                    st.stop()
+                finally:
+                    db.close()
+                if not row:
+                    attempts = int(st.session_state.get("login_attempts", 0)) + 1
+                    st.session_state.login_attempts = attempts
+                    if attempts >= 5:
+                        st.session_state.login_locked_until = now + 300
+                        st.session_state.login_attempts = 0
+                        st.error("Trop de tentatives. Connexion temporairement verrouillée 5 minutes.")
+                    else:
+                        st.error("Identifiants invalides ou compte désactivé.")
+                else:
+                    st.session_state.user_id = int(row[0])
+                    st.session_state.user_nom = row[1]
+                    st.session_state.user_prenom = row[2]
+                    st.session_state.user_email = row[3]
+                    st.session_state.user_role = row[5]
+                    st.session_state.login_attempts = 0
+                    st.session_state.login_locked_until = 0.0
+                    st.success("Connexion réussie.")
+                    st.rerun()
+        st.divider()
+        st.caption(
+            "Accès réservé aux comptes actifs. Les mots de passe sont stockés sous forme "
+            "d'empreinte (Werkzeug PBKDF2), jamais en clair."
+        )
+
+
+def logout() -> None:
+    for key in ("user_nom", "user_prenom", "user_email", "user_role"):
+        st.session_state[key] = ""
+    st.session_state.user_id = None
+    st.session_state.login_attempts = 0
+    st.session_state.login_locked_until = 0.0
+    st.rerun()
+
+
+# ---------------------------------------------------------------------------
+# Tableau de bord
+# ---------------------------------------------------------------------------
+def page_dashboard() -> None:
+    uid = current_uid()
     st.title("Tableau de bord")
-    st.caption(f"{st.session_state.user_prenom} {st.session_state.user_nom} — rôle : {st.session_state.user_role}")
+    st.caption(
+        f"{st.session_state.user_prenom} {st.session_state.user_nom} — rôle : "
+        f"{st.session_state.user_role}"
+    )
     db = get_session()
     try:
-        nb_org = db.execute(text("SELECT COUNT(*) FROM organisation")).scalar() or 0
-        nb_users = db.execute(text("SELECT COUNT(*) FROM utilisateur WHERE actif=1")).scalar() or 0
-        nb_projets = db.execute(text("SELECT COUNT(*) FROM projet")).scalar() or 0
-        nb_taches = db.execute(text("SELECT COUNT(*) FROM tache")).scalar() or 0
-        nb_taches_retard = db.execute(
-            text("SELECT COUNT(*) FROM tache WHERE statut != 'TERMINE' AND date_fin_prevue < CURDATE()")
+        pids = visible_project_ids(db)
+        tids = visible_task_ids(db)
+        n_projects = len(pids)
+        n_tasks = len(tids)
+        n_orgs = len(user_org_ids(db))
+        if tids:
+            n_late = db.execute(
+                text(
+                    "SELECT COUNT(*) FROM tache WHERE id_tache IN " + svc.sql_id_list(tids) +
+                    " AND statut != 'TERMINE' AND date_fin_prevue < CURRENT_DATE"
+                )
+            ).scalar() or 0
+            mine = db.execute(
+                text(
+                    "SELECT COUNT(*) FROM tache t JOIN tache_assignee ta ON ta.id_tache = t.id_tache "
+                    "WHERE ta.id_utilisateur = :uid AND t.statut != 'TERMINE'"
+                ),
+                {"uid": uid},
+            ).scalar() or 0
+        else:
+            n_late = 0
+            mine = 0
+        n_notifs = db.execute(
+            text(
+                "SELECT COUNT(*) FROM notification WHERE id_utilisateur = :uid "
+                "AND statut_lecture = 'NON_LU'"
+            ),
+            {"uid": uid},
         ).scalar() or 0
+        if pids:
+            recent = db.execute(
+                text(
+                    "SELECT p.id_projet, p.titre, p.statut, p.priorite, p.date_fin_prevue, "
+                    "e.nom_equipe, o.nom "
+                    "FROM projet p JOIN equipe e ON e.id_equipe = p.id_equipe "
+                    "JOIN organisation o ON o.id_organisation = e.id_organisation "
+                    "WHERE p.id_projet IN " + svc.sql_id_list(pids) +
+                    " ORDER BY p.id_projet DESC LIMIT 10"
+                )
+            ).fetchall()
+        else:
+            recent = []
+        assigned = db.execute(
+            text(
+                "SELECT t.id_tache, t.titre, t.statut, t.avancement, t.date_fin_prevue, p.titre "
+                "FROM tache t JOIN projet p ON p.id_projet = t.id_projet "
+                "JOIN tache_assignee ta ON ta.id_tache = t.id_tache "
+                "WHERE ta.id_utilisateur = :uid AND t.statut != 'TERMINE' "
+                "ORDER BY t.date_fin_prevue LIMIT 10"
+            ),
+            {"uid": uid},
+        ).fetchall()
+    except Exception as ex:
+        show_error("Lecture du tableau de bord impossible.", ex)
+        st.stop()
     finally:
         db.close()
+
     c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("Organisations", nb_org)
-    c2.metric("Utilisateurs actifs", nb_users)
-    c3.metric("Projets", nb_projets)
-    c4.metric("Tâches", nb_taches)
-    c5.metric("Tâches en retard", nb_taches_retard)
+    c1.metric("Mes organisations", n_orgs)
+    c2.metric("Projets visibles", n_projects)
+    c3.metric("Tâches visibles", n_tasks)
+    c4.metric("Tâches assignées", mine)
+    c5.metric("Notifications non lues", n_notifs)
+    st.caption(f"Tâches en retard dans mon périmètre : **{n_late}**")
 
     st.subheader("Projets récents")
-    db = get_session()
-    try:
-        rows = db.execute(
-            text(
-                "SELECT p.id_projet, p.titre, p.statut, p.priorite, e.nom_equipe "
-                "FROM projet p JOIN equipe e ON e.id_equipe = p.id_equipe "
-                "ORDER BY p.id_projet DESC LIMIT 15"
-            )
-        ).fetchall()
-    finally:
-        db.close()
-    if rows:
+    if recent:
         st.dataframe(
-            [{"ID": r[0], "Titre": r[1], "Statut": r[2], "Priorité": r[3], "Équipe": r[4]} for r in rows],
-            use_container_width=True,
+            [
+                {
+                    "ID": r[0],
+                    "Titre": r[1],
+                    "Statut": r[2],
+                    "Priorité": r[3],
+                    "Fin prévue": str(r[4]),
+                    "Équipe": r[5],
+                    "Organisation": r[6],
+                }
+                for r in recent
+            ],
+            width="stretch",
+            hide_index=True,
         )
     else:
-        st.info("Aucun projet.")
+        st.info("Aucun projet visible pour votre compte.")
+
+    st.subheader("Mes tâches en cours")
+    if assigned:
+        st.dataframe(
+            [
+                {
+                    "ID": r[0],
+                    "Tâche": r[1],
+                    "Statut": r[2],
+                    "Avancement %": as_float(r[3]),
+                    "Fin prévue": str(r[4]),
+                    "Projet": r[5],
+                }
+                for r in assigned
+            ],
+            width="stretch",
+            hide_index=True,
+        )
+    else:
+        st.info("Aucune tâche assignée en cours.")
 
 
-def page_organisations():
+# ---------------------------------------------------------------------------
+# Organisations (administrateur)
+# ---------------------------------------------------------------------------
+def page_organisations() -> None:
     if not is_admin():
         st.warning("Accès réservé aux administrateurs.")
         return
     st.title("Organisations")
-    with st.expander("Ajouter une organisation"):
+    st.caption("Institution publique et ONG partenaires. Suppression refusée si des équipes existent.")
+
+    with st.expander("Ajouter une organisation", expanded=False):
         with st.form("add_org"):
-            nom = st.text_input("Nom *")
-            type_org = st.selectbox("Type", ["ONG", "INSTITUTION_PUBLIQUE"])
+            nom = st.text_input("Nom *", max_chars=150)
+            type_org = st.selectbox("Type *", svc.ORG_TYPES)
             desc = st.text_area("Description")
             email = st.text_input("Email")
-            tel = st.text_input("Téléphone")
-            if st.form_submit_button("Créer"):
-                if not nom.strip():
-                    st.error("Nom obligatoire.")
-                else:
-                    try:
-                        db_exec(
+            tel = st.text_input("Téléphone", max_chars=30)
+            if st.form_submit_button("Créer l'organisation"):
+                db = get_session()
+                try:
+                    if not nom.strip():
+                        raise svc.ValidationError("Le nom est obligatoire.")
+                    db.execute(
+                        text(
                             "INSERT INTO organisation (nom, type_organisation, description, email, telephone) "
-                            "VALUES (:n,:t,:d,:e,:tel)",
-                            {"n": nom.strip(), "t": type_org, "d": desc.strip() or None, "e": email.strip() or None, "tel": tel.strip() or None},
-                        )
-                        st.success("Organisation créée.")
-                        st.rerun()
-                    except Exception as ex:
-                        st.error(f"Erreur : {ex}")
+                            "VALUES (:nom, :type, :desc, :email, :tel)"
+                        ),
+                        {
+                            "nom": nom.strip(),
+                            "type": type_org,
+                            "desc": (desc or "").strip() or None,
+                            "email": (email or "").strip() or None,
+                            "tel": (tel or "").strip() or None,
+                        },
+                    )
+                    db.commit()
+                    st.success("Organisation créée.")
+                    st.rerun()
+                except Exception as ex:
+                    db.rollback()
+                    show_error("Création impossible.", ex)
+                finally:
+                    db.close()
+
     db = get_session()
     try:
-        rows = db.execute(text("SELECT id_organisation, nom, type_organisation, email, telephone FROM organisation ORDER BY id_organisation DESC")).fetchall()
-    finally:
-        db.close()
-    if rows:
-        st.dataframe([{"ID": r[0], "Nom": r[1], "Type": r[2], "Email": r[3] or "", "Téléphone": r[4] or ""} for r in rows], use_container_width=True)
-    else:
-        st.info("Aucune organisation.")
-
-
-def page_equipes():
-    st.title("Équipes")
-    if is_admin():
-        db = get_session()
-        try:
-            orgs = db.execute(text("SELECT id_organisation, nom FROM organisation ORDER BY nom")).fetchall()
-        finally:
-            db.close()
-        with st.expander("Ajouter une équipe"):
-            if not orgs:
-                st.warning("Créez d'abord une organisation.")
-            else:
-                with st.form("add_equipe"):
-                    nom = st.text_input("Nom équipe *")
-                    desc = st.text_area("Description")
-                    org = st.selectbox("Organisation", options=[(o[0], o[1]) for o in orgs], format_func=lambda x: x[1])
-                    if st.form_submit_button("Créer"):
-                        if not nom.strip():
-                            st.error("Nom obligatoire.")
-                        else:
-                            try:
-                                db_exec(
-                                    "INSERT INTO equipe (nom_equipe, description, id_organisation) VALUES (:n,:d,:o)",
-                                    {"n": nom.strip(), "d": desc.strip() or None, "o": org[0]},
-                                )
-                                st.success("Équipe créée.")
-                                st.rerun()
-                            except Exception as ex:
-                                st.error(f"Erreur : {ex}")
-        st.divider()
-        st.subheader("Membres d’équipe (administration)")
-        db = get_session()
-        try:
-            equipes = db.execute(text("SELECT id_equipe, nom_equipe FROM equipe ORDER BY nom_equipe")).fetchall()
-            users = db.execute(
-                text("SELECT id_utilisateur, prenom, nom, email FROM utilisateur WHERE actif = 1 ORDER BY nom, prenom")
-            ).fetchall()
-        finally:
-            db.close()
-        if equipes and users:
-            with st.form("add_membre_equipe"):
-                eq_m = st.selectbox("Équipe", options=[(e[0], e[1]) for e in equipes], format_func=lambda x: x[1])
-                u_m = st.selectbox(
-                    "Utilisateur",
-                    options=[(u[0], f"{u[1]} {u[2]} ({u[3]})") for u in users],
-                    format_func=lambda x: x[1],
-                )
-                if st.form_submit_button("Ajouter le membre à l’équipe"):
-                    try:
-                        db_exec(
-                            "INSERT INTO equipe_membre (id_equipe, id_utilisateur) VALUES (:eid,:uid)",
-                            {"eid": eq_m[0], "uid": u_m[0]},
-                        )
-                        st.success("Membre ajouté (ou déjà présent selon contraintes DB).")
-                        st.rerun()
-                    except Exception as ex:
-                        st.error(f"Erreur (doublon ou contrainte ?) : {ex}")
-        else:
-            st.caption("Ajoutez au moins une équipe et un utilisateur actif pour gérer les membres.")
-    db = get_session()
-    try:
-        rows = db.execute(
+        orgs = db.execute(
             text(
-                "SELECT e.id_equipe, e.nom_equipe, o.nom, e.description FROM equipe e "
-                "JOIN organisation o ON o.id_organisation = e.id_organisation ORDER BY e.id_equipe DESC"
+                "SELECT o.id_organisation, o.nom, o.type_organisation, o.description, "
+                "o.email, o.telephone, COUNT(DISTINCT e.id_equipe) "
+                "FROM organisation o LEFT JOIN equipe e ON e.id_organisation = o.id_organisation "
+                "GROUP BY o.id_organisation, o.nom, o.type_organisation, o.description, o.email, o.telephone "
+                "ORDER BY o.nom"
             )
         ).fetchall()
+    except Exception as ex:
+        show_error("Lecture des organisations impossible.", ex)
+        st.stop()
     finally:
         db.close()
-    if rows:
-        st.dataframe([{"ID": r[0], "Équipe": r[1], "Organisation": r[2], "Description": (r[3] or "")[:80]} for r in rows], use_container_width=True)
-    else:
-        st.info("Aucune équipe.")
-    if is_admin() and rows:
-        with st.expander("Voir les membres d’une équipe"):
+
+    if not orgs:
+        st.info("Aucune organisation.")
+        return
+    st.dataframe(
+        [
+            {
+                "ID": o[0],
+                "Nom": o[1],
+                "Type": o[2],
+                "Email": o[4] or "",
+                "Téléphone": o[5] or "",
+                "Équipes": o[6],
+            }
+            for o in orgs
+        ],
+        width="stretch",
+        hide_index=True,
+    )
+
+    st.subheader("Modifier / supprimer une organisation")
+    sel = st.selectbox(
+        "Organisation", options=[(o[0], o[1]) for o in orgs], format_func=lambda x: x[1], key="org_edit_sel"
+    )
+    org = next(o for o in orgs if int(o[0]) == int(sel[0]))
+    with st.form(f"edit_org_{org[0]}"):
+        nom = st.text_input("Nom *", value=org[1], max_chars=150)
+        type_org = st.selectbox(
+            "Type *", svc.ORG_TYPES, index=svc.ORG_TYPES.index(org[2]) if org[2] in svc.ORG_TYPES else 0
+        )
+        desc = st.text_area("Description", value=org[3] or "")
+        email = st.text_input("Email", value=org[4] or "")
+        tel = st.text_input("Téléphone", value=org[5] or "", max_chars=30)
+        if st.form_submit_button("Enregistrer les modifications"):
             db = get_session()
             try:
-                eq_list = db.execute(text("SELECT id_equipe, nom_equipe FROM equipe ORDER BY nom_equipe")).fetchall()
-            finally:
-                db.close()
-            eq_sel = st.selectbox("Équipe", options=[(e[0], e[1]) for e in eq_list], format_func=lambda x: x[1], key="eq_view")
-            db = get_session()
-            try:
-                mems = db.execute(
+                if not nom.strip():
+                    raise svc.ValidationError("Le nom est obligatoire.")
+                db.execute(
                     text(
-                        "SELECT u.id_utilisateur, u.prenom, u.nom, u.email, em.date_adhesion "
-                        "FROM equipe_membre em JOIN utilisateur u ON u.id_utilisateur = em.id_utilisateur "
-                        "WHERE em.id_equipe = :eid ORDER BY u.nom"
+                        "UPDATE organisation SET nom=:nom, type_organisation=:type, description=:desc, "
+                        "email=:email, telephone=:tel WHERE id_organisation=:id"
                     ),
-                    {"eid": eq_sel[0]},
-                ).fetchall()
+                    {
+                        "nom": nom.strip(),
+                        "type": type_org,
+                        "desc": (desc or "").strip() or None,
+                        "email": (email or "").strip() or None,
+                        "tel": (tel or "").strip() or None,
+                        "id": int(org[0]),
+                    },
+                )
+                db.commit()
+                st.success("Organisation mise à jour.")
+                st.rerun()
+            except Exception as ex:
+                db.rollback()
+                show_error("Mise à jour impossible.", ex)
             finally:
                 db.close()
-            if mems:
-                st.dataframe(
-                    [
-                        {"ID": m[0], "Prénom": m[1], "Nom": m[2], "Email": m[3], "Adhésion": str(m[4])}
-                        for m in mems
-                    ],
-                    use_container_width=True,
-                )
-            else:
-                st.caption("Aucun membre dans cette équipe.")
+
+    with st.expander("Supprimer cette organisation"):
+        st.caption("La suppression est définitive et refusée tant que des équipes sont rattachées.")
+        confirm = st.checkbox("Je confirme la suppression définitive.", key=f"del_org_{org[0]}")
+        if st.button("Supprimer l'organisation", disabled=not confirm, key=f"del_org_btn_{org[0]}"):
+            db = get_session()
+            try:
+                count = db.execute(
+                    text("SELECT COUNT(*) FROM equipe WHERE id_organisation=:id"), {"id": int(org[0])}
+                ).scalar() or 0
+                if count:
+                    raise svc.ValidationError(f"Suppression refusée : {count} équipe(s) rattachée(s).")
+                db.execute(text("DELETE FROM organisation WHERE id_organisation=:id"), {"id": int(org[0])})
+                db.commit()
+                st.success("Organisation supprimée.")
+                st.rerun()
+            except Exception as ex:
+                db.rollback()
+                show_error("Suppression impossible.", ex)
+            finally:
+                db.close()
 
 
-def page_projets():
-    st.title("Projets")
+# ---------------------------------------------------------------------------
+# Équipes et membres
+# ---------------------------------------------------------------------------
+def page_equipes() -> None:
+    st.title("Équipes")
+    uid = current_uid()
     db = get_session()
     try:
+        my_orgs = user_org_ids(db)
         if is_admin():
+            equipes = db.execute(
+                text(
+                    "SELECT e.id_equipe, e.nom_equipe, e.description, e.id_organisation, o.nom "
+                    "FROM equipe e JOIN organisation o ON o.id_organisation = e.id_organisation "
+                    "ORDER BY o.nom, e.nom_equipe"
+                )
+            ).fetchall()
+            orgs_creation = db.execute(
+                text("SELECT id_organisation, nom FROM organisation ORDER BY nom")
+            ).fetchall()
+        else:
+            equipes = (
+                db.execute(
+                    text(
+                        "SELECT e.id_equipe, e.nom_equipe, e.description, e.id_organisation, o.nom "
+                        "FROM equipe e JOIN organisation o ON o.id_organisation = e.id_organisation "
+                        "WHERE e.id_organisation IN " + svc.sql_id_list(my_orgs) +
+                        " ORDER BY o.nom, e.nom_equipe"
+                    )
+                ).fetchall()
+                if my_orgs
+                else []
+            )
+            orgs_creation = (
+                db.execute(
+                    text("SELECT id_organisation, nom FROM organisation WHERE id_organisation IN " +
+                         svc.sql_id_list(my_orgs) + " ORDER BY nom")
+                ).fetchall()
+                if my_orgs
+                else []
+            )
+    except Exception as ex:
+        show_error("Lecture des équipes impossible.", ex)
+        st.stop()
+    finally:
+        db.close()
+
+    st.caption(
+        "Les équipes rattachent les utilisateurs aux organisations. "
+        "Un chef de projet peut gérer les équipes de son organisation."
+    )
+
+    if can_create_content() and orgs_creation:
+        with st.expander("Créer une équipe", expanded=False):
+            with st.form("add_equipe"):
+                nom = st.text_input("Nom de l'équipe *", max_chars=150)
+                desc = st.text_area("Description")
+                org = st.selectbox(
+                    "Organisation *", options=[(o[0], o[1]) for o in orgs_creation],
+                    format_func=lambda x: x[1],
+                )
+                if st.form_submit_button("Créer l'équipe"):
+                    db = get_session()
+                    try:
+                        if not nom.strip():
+                            raise svc.ValidationError("Le nom est obligatoire.")
+                        if not can_manage_org(db, int(org[0])):
+                            raise svc.PermissionDenied("Vous ne pouvez pas créer d'équipe dans cette organisation.")
+                        db.execute(
+                            text(
+                                "INSERT INTO equipe (nom_equipe, description, id_organisation) "
+                                "VALUES (:nom, :desc, :org)"
+                            ),
+                            {"nom": nom.strip(), "desc": (desc or "").strip() or None, "org": int(org[0])},
+                        )
+                        db.commit()
+                        st.success("Équipe créée.")
+                        st.rerun()
+                    except Exception as ex:
+                        db.rollback()
+                        show_error("Création impossible.", ex)
+                    finally:
+                        db.close()
+    elif can_create_content():
+        st.info("Créez d'abord une organisation et rattachez-vous à une équipe pour créer des équipes.")
+
+    if not equipes:
+        st.info("Aucune équipe visible.")
+        return
+
+    st.dataframe(
+        [
+            {
+                "ID": e[0],
+                "Équipe": e[1],
+                "Organisation": e[4],
+                "Description": (e[2] or "")[:100],
+            }
+            for e in equipes
+        ],
+        width="stretch",
+        hide_index=True,
+    )
+
+    st.subheader("Membres d'une équipe")
+    eq_sel = st.selectbox(
+        "Équipe", options=[(e[0], e[1], e[4]) for e in equipes],
+        format_func=lambda x: f"{x[1]} — {x[2]}", key="team_members_sel",
+    )
+    team_id = int(eq_sel[0])
+    db = get_session()
+    try:
+        manager = can_manage_team(db, team_id)
+        org_row = db.execute(
+            text("SELECT id_organisation FROM equipe WHERE id_equipe=:id"), {"id": team_id}
+        ).fetchone()
+        team_org = int(org_row[0]) if org_row else None
+        if team_org is None:
+            st.error("Équipe introuvable.")
+            return
+        members = db.execute(
+            text(
+                "SELECT u.id_utilisateur, u.prenom, u.nom, u.email, u.role, em.date_adhesion "
+                "FROM equipe_membre em JOIN utilisateur u ON u.id_utilisateur = em.id_utilisateur "
+                "WHERE em.id_equipe = :eid ORDER BY u.nom, u.prenom"
+            ),
+            {"eid": team_id},
+        ).fetchall()
+        if manager:
+            if is_admin():
+                candidates = db.execute(
+                    text(
+                        "SELECT id_utilisateur, prenom, nom, email FROM utilisateur "
+                        "WHERE actif = 1 ORDER BY nom, prenom"
+                    )
+                ).fetchall()
+            else:
+                candidates = svc.users_in_org(db, team_org, include_admin=False)
+    except Exception as ex:
+        show_error("Lecture des membres impossible.", ex)
+        st.stop()
+    finally:
+        db.close()
+
+    if members:
+        st.dataframe(
+            [
+                {
+                    "ID": m[0],
+                    "Prénom": m[1],
+                    "Nom": m[2],
+                    "Email": m[3],
+                    "Rôle global": m[4],
+                    "Adhésion": str(m[5]),
+                }
+                for m in members
+            ],
+            width="stretch",
+            hide_index=True,
+        )
+    else:
+        st.info("Aucun membre dans cette équipe.")
+
+    if manager:
+        existing_ids = {int(m[0]) for m in members}
+        options = [(c[0], f"{c[1]} {c[2]} ({c[3]})") for c in candidates if int(c[0]) not in existing_ids]
+        with st.form(f"add_member_{team_id}"):
+            if options:
+                user_pick = st.selectbox("Ajouter un utilisateur", options=options, format_func=lambda x: x[1])
+                if st.form_submit_button("Ajouter à l'équipe"):
+                    db = get_session()
+                    try:
+                        if not can_manage_team(db, team_id):
+                            raise svc.PermissionDenied("Action non autorisée.")
+                        db.execute(
+                            text("INSERT INTO equipe_membre (id_equipe, id_utilisateur) VALUES (:eid, :uid)"),
+                            {"eid": team_id, "uid": int(user_pick[0])},
+                        )
+                        db.commit()
+                        st.success("Membre ajouté.")
+                        st.rerun()
+                    except Exception as ex:
+                        db.rollback()
+                        show_error("Ajout impossible (doublon ou contrainte).", ex)
+                    finally:
+                        db.close()
+            else:
+                st.caption("Aucun utilisateur disponible à ajouter.")
+        if members:
+            with st.form(f"remove_member_{team_id}"):
+                to_remove = st.selectbox(
+                    "Retirer un utilisateur", options=[(m[0], f"{m[1]} {m[2]}") for m in members],
+                    format_func=lambda x: x[1],
+                )
+                if st.form_submit_button("Retirer de l'équipe"):
+                    db = get_session()
+                    try:
+                        if not can_manage_team(db, team_id):
+                            raise svc.PermissionDenied("Action non autorisée.")
+                        db.execute(
+                            text("DELETE FROM equipe_membre WHERE id_equipe=:eid AND id_utilisateur=:uid"),
+                            {"eid": team_id, "uid": int(to_remove[0])},
+                        )
+                        db.commit()
+                        st.success("Membre retiré.")
+                        st.rerun()
+                    except Exception as ex:
+                        db.rollback()
+                        show_error("Retrait impossible.", ex)
+                    finally:
+                        db.close()
+
+        with st.expander("Modifier / supprimer cette équipe"):
+            with st.form(f"edit_team_{team_id}"):
+                current_name, current_desc = next(
+                    ((e[1], e[2]) for e in equipes if int(e[0]) == team_id), ("", "")
+                )
+                new_name = st.text_input("Nom *", value=current_name, max_chars=150)
+                new_desc = st.text_area("Description", value=current_desc or "")
+                if st.form_submit_button("Enregistrer"):
+                    db = get_session()
+                    try:
+                        if not new_name.strip():
+                            raise svc.ValidationError("Le nom est obligatoire.")
+                        if not can_manage_team(db, team_id):
+                            raise svc.PermissionDenied("Action non autorisée.")
+                        db.execute(
+                            text("UPDATE equipe SET nom_equipe=:nom, description=:desc WHERE id_equipe=:id"),
+                            {"nom": new_name.strip(), "desc": (new_desc or "").strip() or None, "id": team_id},
+                        )
+                        db.commit()
+                        st.success("Équipe mise à jour.")
+                        st.rerun()
+                    except Exception as ex:
+                        db.rollback()
+                        show_error("Mise à jour impossible.", ex)
+                    finally:
+                        db.close()
+            confirm = st.checkbox("Je confirme la suppression de cette équipe.", key=f"del_team_{team_id}")
+            if st.button("Supprimer l'équipe", disabled=not confirm, key=f"del_team_btn_{team_id}"):
+                db = get_session()
+                try:
+                    if not can_manage_team(db, team_id):
+                        raise svc.PermissionDenied("Action non autorisée.")
+                    count = db.execute(
+                        text("SELECT COUNT(*) FROM projet WHERE id_equipe=:id"), {"id": team_id}
+                    ).scalar() or 0
+                    if count:
+                        raise svc.ValidationError(f"Suppression refusée : {count} projet(s) rattaché(s).")
+                    db.execute(text("DELETE FROM equipe WHERE id_equipe=:id"), {"id": team_id})
+                    db.commit()
+                    st.success("Équipe supprimée.")
+                    st.rerun()
+                except Exception as ex:
+                    db.rollback()
+                    show_error("Suppression impossible.", ex)
+                finally:
+                    db.close()
+
+
+# ---------------------------------------------------------------------------
+# Projets
+# ---------------------------------------------------------------------------
+def page_projets() -> None:
+    st.title("Projets")
+    uid = current_uid()
+    role = st.session_state.user_role
+    db = get_session()
+    try:
+        pids = visible_project_ids(db)
+        if is_admin():
+            teams_creation = db.execute(
+                text("SELECT id_equipe, nom_equipe FROM equipe ORDER BY nom_equipe")
+            ).fetchall()
+        else:
+            my_orgs = user_org_ids(db)
+            teams_creation = (
+                db.execute(
+                    text("SELECT id_equipe, nom_equipe FROM equipe WHERE id_organisation IN " +
+                         svc.sql_id_list(my_orgs) + " ORDER BY nom_equipe")
+                ).fetchall()
+                if my_orgs
+                else []
+            )
+        orgs_map = {
+            int(r[0]): r[1]
+            for r in db.execute(text("SELECT id_organisation, nom FROM organisation")).fetchall()
+        }
+        if pids:
             projets = db.execute(
                 text(
-                    "SELECT p.id_projet, p.titre, p.statut, p.priorite, p.date_debut, p.date_fin_prevue, e.nom_equipe "
-                    "FROM projet p JOIN equipe e ON e.id_equipe = p.id_equipe ORDER BY p.id_projet DESC"
+                    "SELECT p.id_projet, p.titre, p.description, p.budget_alloue, p.date_debut, "
+                    "p.date_fin_prevue, p.statut, p.priorite, p.id_equipe, e.nom_equipe, e.id_organisation "
+                    "FROM projet p JOIN equipe e ON e.id_equipe = p.id_equipe "
+                    "WHERE p.id_projet IN " + svc.sql_id_list(pids) +
+                    " ORDER BY p.id_projet DESC"
                 )
             ).fetchall()
         else:
-            oid = user_org_id()
-            if oid is None:
-                projets = []
-            else:
-                projets = db.execute(
-                    text(
-                        "SELECT p.id_projet, p.titre, p.statut, p.priorite, p.date_debut, p.date_fin_prevue, e.nom_equipe "
-                        "FROM projet p JOIN equipe e ON e.id_equipe = p.id_equipe "
-                        "WHERE e.id_organisation = :oid ORDER BY p.id_projet DESC"
-                    ),
-                    {"oid": oid},
-                ).fetchall()
+            projets = []
+        manageable_ids = {int(pid) for pid in pids if svc.user_can_manage_project(db, uid, role, pid)}
+    except Exception as ex:
+        show_error("Lecture des projets impossible.", ex)
+        st.stop()
     finally:
         db.close()
+
     if projets:
+        f1, f2, f3 = st.columns([1, 1, 2])
+        statut_filter = f1.selectbox("Statut", ["TOUS"] + list(svc.PROJECT_STATUS), key="proj_filter_statut")
+        prio_filter = f2.selectbox("Priorité", ["TOUS"] + list(svc.PRIORITIES), key="proj_filter_prio")
+        search = f3.text_input("Recherche (titre)", key="proj_search").strip().lower()
+        filtered = [
+            p for p in projets
+            if (statut_filter == "TOUS" or p[6] == statut_filter)
+            and (prio_filter == "TOUS" or p[7] == prio_filter)
+            and (not search or search in (p[1] or "").lower())
+        ]
         st.dataframe(
             [
                 {
                     "ID": p[0],
                     "Titre": p[1],
-                    "Statut": p[2],
-                    "Priorité": p[3],
+                    "Statut": p[6],
+                    "Priorité": p[7],
+                    "Budget": f"{as_float(p[3]):,.0f}",
                     "Début": str(p[4]),
                     "Fin prévue": str(p[5]),
-                    "Équipe": p[6],
+                    "Équipe": p[9],
+                    "Organisation": orgs_map.get(int(p[10]), ""),
                 }
-                for p in projets
+                for p in filtered
             ],
-            use_container_width=True,
+            width="stretch",
+            hide_index=True,
         )
     else:
-        st.info("Aucun projet en base.")
+        st.info("Aucun projet visible pour votre compte.")
 
-    if can_manage_org_content():
-        with st.expander("Créer un projet"):
-            db = get_session()
-            try:
-                if is_admin():
-                    equipes = db.execute(text("SELECT id_equipe, nom_equipe FROM equipe ORDER BY nom_equipe")).fetchall()
-                else:
-                    oid = user_org_id()
-                    if oid is None:
-                        equipes = []
-                    else:
-                        equipes = db.execute(
-                            text("SELECT id_equipe, nom_equipe FROM equipe WHERE id_organisation=:oid ORDER BY nom_equipe"),
-                            {"oid": oid},
-                        ).fetchall()
-            finally:
-                db.close()
-            if not equipes:
-                st.warning("Aucune équipe disponible (créez une équipe dans votre organisation).")
-            else:
-                with st.form("create_projet"):
-                    titre = st.text_input("Titre *")
-                    desc = st.text_area("Description")
-                    budget = st.number_input("Budget alloué", min_value=0.0, value=0.0, step=1000.0)
-                    d1 = st.date_input("Date début", value=date.today())
-                    d2 = st.date_input("Date fin prévue", value=date.today())
-                    eq = st.selectbox("Équipe", options=[(e[0], e[1]) for e in equipes], format_func=lambda x: x[1])
-                    statut = st.selectbox("Statut", ["EN_PLANIFICATION", "EN_COURS", "EN_PAUSE", "TERMINE"])
-                    priorite = st.selectbox("Priorité", ["BASSE", "MOYENNE", "HAUTE"])
-                    if st.form_submit_button("Créer le projet"):
-                        if not titre.strip():
-                            st.error("Titre obligatoire.")
-                        elif d2 < d1:
-                            st.error("Date fin >= date début.")
-                        else:
-                            try:
-                                db_exec(
-                                    "INSERT INTO projet (titre, description, budget_alloue, date_debut, date_fin_prevue, statut, priorite, id_equipe) "
-                                    "VALUES (:t,:d,:b,:d1,:d2,:s,:p,:e)",
-                                    {
-                                        "t": titre.strip(),
-                                        "d": desc.strip() or None,
-                                        "b": float(budget),
-                                        "d1": d1,
-                                        "d2": d2,
-                                        "s": statut,
-                                        "p": priorite,
-                                        "e": eq[0],
-                                    },
-                                )
-                                st.success("Projet créé.")
-                                st.rerun()
-                            except Exception as ex:
-                                st.error(f"Erreur : {ex}")
-        st.divider()
-        st.subheader("Participants projet (projet_utilisateur)")
-        db = get_session()
-        try:
-            if is_admin():
-                plist = db.execute(text("SELECT id_projet, titre FROM projet ORDER BY titre")).fetchall()
-            else:
-                oid = user_org_id()
-                plist = (
-                    db.execute(
-                        text(
-                            "SELECT p.id_projet, p.titre FROM projet p "
-                            "JOIN equipe e ON e.id_equipe = p.id_equipe WHERE e.id_organisation=:oid ORDER BY p.titre"
-                        ),
-                        {"oid": oid},
-                    ).fetchall()
-                    if oid
-                    else []
+    if can_create_content() and teams_creation:
+        with st.expander("Créer un projet", expanded=False):
+            with st.form("create_projet"):
+                titre = st.text_input("Titre *", max_chars=200)
+                desc = st.text_area("Description")
+                budget = st.number_input("Budget alloué", min_value=0.0, value=0.0, step=1000.0)
+                d1 = st.date_input("Date de début *", value=date.today())
+                d2 = st.date_input("Date de fin prévue *", value=date.today())
+                eq = st.selectbox(
+                    "Équipe responsable *", options=[(e[0], e[1]) for e in teams_creation],
+                    format_func=lambda x: x[1],
                 )
-            ulist = db.execute(
-                text("SELECT id_utilisateur, prenom, nom FROM utilisateur WHERE actif = 1 ORDER BY nom")
-            ).fetchall()
-        finally:
-            db.close()
-        if plist and ulist:
-            with st.form("add_pu"):
-                pid = st.selectbox("Projet", options=[(p[0], p[1]) for p in plist], format_func=lambda x: x[1])
-                uidp = st.selectbox("Utilisateur", options=[(u[0], f"{u[1]} {u[2]}") for u in ulist], format_func=lambda x: x[1])
-                rpu = st.selectbox("Rôle projet", ["MEMBRE", "CHEF_PROJET"])
-                if st.form_submit_button("Associer au projet"):
+                statut = st.selectbox("Statut initial", svc.PROJECT_STATUS)
+                priorite = st.selectbox("Priorité", svc.PRIORITIES)
+                if st.form_submit_button("Créer le projet"):
+                    db = get_session()
                     try:
-                        db_exec(
-                            "INSERT INTO projet_utilisateur (id_projet, id_utilisateur, role_projet) VALUES (:p,:u,:r)",
-                            {"p": pid[0], "u": uidp[0], "r": rpu},
+                        if not titre.strip():
+                            raise svc.ValidationError("Le titre est obligatoire.")
+                        svc.validate_date_range(d1, d2)
+                        if not can_manage_team(db, int(eq[0])):
+                            raise svc.PermissionDenied("Vous ne pouvez pas créer de projet dans cette équipe.")
+                        db.execute(
+                            text(
+                                "INSERT INTO projet (titre, description, budget_alloue, date_debut, "
+                                "date_fin_prevue, statut, priorite, id_equipe) "
+                                "VALUES (:titre, :desc, :budget, :d1, :d2, :statut, :prio, :eq)"
+                            ),
+                            {
+                                "titre": titre.strip(),
+                                "desc": (desc or "").strip() or None,
+                                "budget": float(budget),
+                                "d1": d1,
+                                "d2": d2,
+                                "statut": statut,
+                                "prio": priorite,
+                                "eq": int(eq[0]),
+                            },
                         )
-                        st.success("Utilisateur associé au projet.")
+                        db.commit()
+                        st.success("Projet créé.")
                         st.rerun()
                     except Exception as ex:
-                        st.error(f"Erreur (déjà associé ?) : {ex}")
+                        db.rollback()
+                        show_error("Création impossible.", ex)
+                    finally:
+                        db.close()
+    elif can_create_content():
+        st.info("Aucune équipe disponible : créez une organisation puis une équipe.")
+
+    if not projets:
+        return
+
+    editable = [p for p in projets if int(p[0]) in manageable_ids]
+    if editable:
+        st.subheader("Modifier un projet")
+        sel = st.selectbox(
+            "Projet à modifier", options=[(p[0], p[1]) for p in editable],
+            format_func=lambda x: x[1], key="proj_edit_sel",
+        )
+        project = next(p for p in projets if int(p[0]) == int(sel[0]))
+        with st.form(f"edit_projet_{project[0]}"):
+            titre = st.text_input("Titre *", value=project[1], max_chars=200)
+            desc = st.text_area("Description", value=project[2] or "")
+            budget = st.number_input(
+                "Budget alloué", min_value=0.0, value=as_float(project[3]), step=1000.0
+            )
+            d1 = st.date_input("Date de début *", value=as_date(project[4]), key=f"pd1_{project[0]}")
+            d2 = st.date_input("Date de fin prévue *", value=as_date(project[5]), key=f"pd2_{project[0]}")
+            statut = st.selectbox(
+                "Statut", svc.PROJECT_STATUS,
+                index=svc.PROJECT_STATUS.index(project[6]) if project[6] in svc.PROJECT_STATUS else 0,
+            )
+            priorite = st.selectbox(
+                "Priorité", svc.PRIORITIES,
+                index=svc.PRIORITIES.index(project[7]) if project[7] in svc.PRIORITIES else 1,
+            )
+            if st.form_submit_button("Enregistrer les modifications"):
+                db = get_session()
+                try:
+                    if not titre.strip():
+                        raise svc.ValidationError("Le titre est obligatoire.")
+                    svc.validate_date_range(d1, d2)
+                    if not can_manage_project(db, int(project[0])):
+                        raise svc.PermissionDenied("Action non autorisée.")
+                    db.execute(
+                        text(
+                            "UPDATE projet SET titre=:titre, description=:desc, budget_alloue=:budget, "
+                            "date_debut=:d1, date_fin_prevue=:d2, statut=:statut, priorite=:prio "
+                            "WHERE id_projet=:id"
+                        ),
+                        {
+                            "titre": titre.strip(),
+                            "desc": (desc or "").strip() or None,
+                            "budget": float(budget),
+                            "d1": d1,
+                            "d2": d2,
+                            "statut": statut,
+                            "prio": priorite,
+                            "id": int(project[0]),
+                        },
+                    )
+                    db.commit()
+                    st.success("Projet mis à jour.")
+                    st.rerun()
+                except Exception as ex:
+                    db.rollback()
+                    show_error("Mise à jour impossible.", ex)
+                finally:
+                    db.close()
+
+        st.subheader("Participants du projet")
+        db = get_session()
+        try:
+            participants = db.execute(
+                text(
+                    "SELECT pu.id_utilisateur, u.prenom, u.nom, u.email, pu.role_projet, pu.date_association "
+                    "FROM projet_utilisateur pu JOIN utilisateur u ON u.id_utilisateur = pu.id_utilisateur "
+                    "WHERE pu.id_projet=:pid ORDER BY pu.role_projet, u.nom"
+                ),
+                {"pid": int(project[0])},
+            ).fetchall()
+            existing = {int(p[0]) for p in participants}
+            project_org = svc.project_org_id(db, int(project[0]))
+            if is_admin():
+                candidates = db.execute(
+                    text("SELECT id_utilisateur, prenom, nom, email FROM utilisateur WHERE actif=1 ORDER BY nom")
+                ).fetchall()
+            else:
+                candidates = svc.users_in_org(db, project_org, include_admin=False) if project_org else []
+        except Exception as ex:
+            show_error("Lecture des participants impossible.", ex)
+            st.stop()
+        finally:
+            db.close()
+        if participants:
+            st.dataframe(
+                [
+                    {
+                        "ID": p[0],
+                        "Nom": f"{p[1]} {p[2]}",
+                        "Email": p[3],
+                        "Rôle projet": p[4],
+                        "Depuis": str(p[5]),
+                    }
+                    for p in participants
+                ],
+                width="stretch",
+                hide_index=True,
+            )
         else:
-            st.caption("Données insuffisantes pour gérer les participants.")
+            st.info("Aucun participant associé à ce projet.")
+        options = [(c[0], f"{c[1]} {c[2]} ({c[3]})") for c in candidates if int(c[0]) not in existing]
+        with st.form(f"add_participant_{project[0]}"):
+            if options:
+                user_pick = st.selectbox("Ajouter un participant", options=options, format_func=lambda x: x[1])
+                role_pick = st.selectbox("Rôle projet", svc.PROJECT_ROLES)
+                if st.form_submit_button("Associer au projet"):
+                    db = get_session()
+                    try:
+                        if not can_manage_project(db, int(project[0])):
+                            raise svc.PermissionDenied("Action non autorisée.")
+                        if not is_admin():
+                            allowed = {int(c[0]) for c in candidates}
+                            if int(user_pick[0]) not in allowed:
+                                raise svc.PermissionDenied("Cet utilisateur n'appartient pas à l'organisation du projet.")
+                        db.execute(
+                            text(
+                                "INSERT INTO projet_utilisateur (id_projet, id_utilisateur, role_projet) "
+                                "VALUES (:pid, :uid, :role)"
+                            ),
+                            {"pid": int(project[0]), "uid": int(user_pick[0]), "role": role_pick},
+                        )
+                        svc.notify_user(
+                            db, int(user_pick[0]),
+                            f"Vous avez été associé au projet « {project[1]} » ({role_pick}).",
+                            "PROJET",
+                        )
+                        db.commit()
+                        st.success("Participant associé.")
+                        st.rerun()
+                    except Exception as ex:
+                        db.rollback()
+                        show_error("Association impossible (déjà participant ?).", ex)
+                    finally:
+                        db.close()
+            else:
+                st.caption("Aucun utilisateur supplémentaire disponible.")
+        if participants:
+            with st.form(f"remove_participant_{project[0]}"):
+                to_remove = st.selectbox(
+                    "Retirer un participant", options=[(p[0], f"{p[1]} {p[2]} ({p[4]})") for p in participants],
+                    format_func=lambda x: x[1],
+                )
+                if st.form_submit_button("Retirer du projet"):
+                    db = get_session()
+                    try:
+                        if not can_manage_project(db, int(project[0])):
+                            raise svc.PermissionDenied("Action non autorisée.")
+                        db.execute(
+                            text("DELETE FROM projet_utilisateur WHERE id_projet=:pid AND id_utilisateur=:uid"),
+                            {"pid": int(project[0]), "uid": int(to_remove[0])},
+                        )
+                        db.commit()
+                        st.success("Participant retiré.")
+                        st.rerun()
+                    except Exception as ex:
+                        db.rollback()
+                        show_error("Retrait impossible.", ex)
+                    finally:
+                        db.close()
+
+        if is_admin():
+            with st.expander("Supprimer ce projet (administrateur)"):
+                st.warning("Cette action supprime aussi les tâches, activités et documents liés.")
+                confirm = st.checkbox(
+                    "Je confirme la suppression définitive.", key=f"del_proj_{project[0]}"
+                )
+                typed = st.text_input("Saisissez le titre exact pour confirmer", key=f"del_proj_txt_{project[0]}")
+                if st.button(
+                    "Supprimer le projet",
+                    disabled=not (confirm and typed.strip() == project[1]),
+                    key=f"del_proj_btn_{project[0]}",
+                ):
+                    db = get_session()
+                    try:
+                        if not is_admin():
+                            raise svc.PermissionDenied("Seul un administrateur peut supprimer un projet.")
+                        db.execute(text("DELETE FROM projet WHERE id_projet=:id"), {"id": int(project[0])})
+                        db.commit()
+                        st.success("Projet supprimé.")
+                        st.rerun()
+                    except Exception as ex:
+                        db.rollback()
+                        show_error("Suppression impossible.", ex)
+                    finally:
+                        db.close()
 
 
-def page_taches():
+# ---------------------------------------------------------------------------
+# Tâches
+# ---------------------------------------------------------------------------
+def page_taches() -> None:
     st.title("Tâches")
+    uid = current_uid()
+    role = st.session_state.user_role
     db = get_session()
     try:
+        tids = visible_task_ids(db)
+        pids = visible_project_ids(db)
         if is_admin():
+            projets_creation = db.execute(
+                text("SELECT id_projet, titre FROM projet ORDER BY titre")
+            ).fetchall()
+        else:
+            projets_creation = (
+                db.execute(
+                    text(
+                        "SELECT p.id_projet, p.titre FROM projet p JOIN equipe e ON e.id_equipe=p.id_equipe "
+                        "WHERE e.id_organisation IN " + svc.sql_id_list(user_org_ids(db)) +
+                        " ORDER BY p.titre"
+                    )
+                ).fetchall()
+                if user_org_ids(db)
+                else []
+            )
+        if tids:
             taches = db.execute(
                 text(
-                    "SELECT t.id_tache, t.titre, t.statut, t.priorite, t.avancement, t.date_fin_prevue, p.titre "
-                    "FROM tache t JOIN projet p ON p.id_projet = t.id_projet ORDER BY t.id_tache DESC LIMIT 200"
+                    "SELECT t.id_tache, t.titre, t.description, t.date_debut_prevue, t.date_fin_prevue, "
+                    "t.avancement, t.statut, t.priorite, t.id_projet, p.titre "
+                    "FROM tache t JOIN projet p ON p.id_projet=t.id_projet "
+                    "WHERE t.id_tache IN " + svc.sql_id_list(tids) +
+                    " ORDER BY t.id_tache DESC"
                 )
             ).fetchall()
         else:
-            oid = user_org_id()
-            if oid is None:
-                taches = []
-            else:
-                taches = db.execute(
-                    text(
-                        "SELECT t.id_tache, t.titre, t.statut, t.priorite, t.avancement, t.date_fin_prevue, p.titre "
-                        "FROM tache t JOIN projet p ON p.id_projet = t.id_projet "
-                        "JOIN equipe e ON e.id_equipe = p.id_equipe "
-                        "WHERE e.id_organisation = :oid ORDER BY t.id_tache DESC LIMIT 200"
-                    ),
-                    {"oid": oid},
-                ).fetchall()
+            taches = []
+        manageable_project_ids = {
+            int(p[0]) for p in projets_creation if can_manage_project(db, int(p[0]))
+        }
+        manageable_task_ids = {
+            int(t[0]) for t in taches if can_manage_task(db, int(t[0]))
+        }
+        contributable_task_ids = {
+            int(t[0]) for t in taches if can_contribute_task(db, int(t[0]))
+        }
+    except Exception as ex:
+        show_error("Lecture des tâches impossible.", ex)
+        st.stop()
     finally:
         db.close()
+
     if taches:
+        f1, f2, f3 = st.columns([1, 1, 2])
+        statut_filter = f1.selectbox("Statut", ["TOUS"] + list(svc.TASK_STATUS), key="task_filter_statut")
+        prio_filter = f2.selectbox("Priorité", ["TOUS"] + list(svc.PRIORITIES), key="task_filter_prio")
+        search = f3.text_input("Recherche (titre)", key="task_search").strip().lower()
+        filtered = [
+            t for t in taches
+            if (statut_filter == "TOUS" or t[6] == statut_filter)
+            and (prio_filter == "TOUS" or t[7] == prio_filter)
+            and (not search or search in (t[1] or "").lower())
+        ]
         st.dataframe(
             [
                 {
                     "ID": t[0],
-                    "Titre": t[1],
-                    "Statut": t[2],
-                    "Priorité": t[3],
-                    "Avancement %": float(t[4]) if t[4] is not None else 0,
-                    "Fin prévue": str(t[5]),
-                    "Projet": t[6],
+                    "Tâche": t[1],
+                    "Statut": t[6],
+                    "Priorité": t[7],
+                    "Avancement %": as_float(t[5]),
+                    "Début": str(t[3]),
+                    "Fin prévue": str(t[4]),
+                    "Projet": t[9],
                 }
-                for t in taches
+                for t in filtered
             ],
-            use_container_width=True,
+            width="stretch",
+            hide_index=True,
         )
     else:
-        st.info("Aucune tâche.")
+        st.info("Aucune tâche visible.")
 
-    if can_manage_org_content():
-        with st.expander("Créer une tâche"):
-            db = get_session()
-            try:
-                if is_admin():
-                    projets = db.execute(text("SELECT id_projet, titre FROM projet ORDER BY titre")).fetchall()
-                else:
-                    oid = user_org_id()
-                    if oid is None:
-                        projets = []
-                    else:
-                        projets = db.execute(
-                            text(
-                                "SELECT p.id_projet, p.titre FROM projet p "
-                                "JOIN equipe e ON e.id_equipe = p.id_equipe WHERE e.id_organisation=:oid ORDER BY p.titre"
-                            ),
-                            {"oid": oid},
-                        ).fetchall()
-            finally:
-                db.close()
-            if not projets:
-                st.warning("Aucun projet disponible dans votre périmètre.")
-            else:
-                with st.form("create_tache"):
-                    titre = st.text_input("Titre *")
-                    desc = st.text_area("Description")
-                    pid = st.selectbox("Projet", options=[(p[0], p[1]) for p in projets], format_func=lambda x: x[1])
-                    d1 = st.date_input("Date début prévue", value=date.today(), key="td1")
-                    d2 = st.date_input("Date fin prévue", value=date.today(), key="td2")
-                    av = st.slider("Avancement %", 0, 100, 0)
-                    statut = st.selectbox("Statut", ["A_FAIRE", "EN_COURS", "TERMINE", "BLOQUE"], key="tst")
-                    priorite = st.selectbox("Priorité", ["BASSE", "MOYENNE", "HAUTE"], key="tpr")
-                    if st.form_submit_button("Créer la tâche"):
-                        if not titre.strip():
-                            st.error("Titre obligatoire.")
-                        elif d2 < d1:
-                            st.error("Dates incohérentes.")
-                        else:
-                            try:
-                                db_exec(
-                                    "INSERT INTO tache (titre, description, date_debut_prevue, date_fin_prevue, avancement, statut, priorite, id_projet) "
-                                    "VALUES (:t,:d,:d1,:d2,:av,:s,:p,:pid)",
-                                    {
-                                        "t": titre.strip(),
-                                        "d": desc.strip() or None,
-                                        "d1": d1,
-                                        "d2": d2,
-                                        "av": av,
-                                        "s": statut,
-                                        "p": priorite,
-                                        "pid": pid[0],
-                                    },
-                                )
-                                st.success("Tâche créée.")
-                                st.rerun()
-                            except Exception as ex:
-                                st.error(f"Erreur : {ex}")
-        st.divider()
-        st.subheader("Affecter un utilisateur à une tâche (tache_assignee)")
-        db = get_session()
-        try:
-            tlist = db.execute(
-                text("SELECT id_tache, titre FROM tache ORDER BY id_tache DESC LIMIT 200")
-            ).fetchall()
-            ulist = db.execute(
-                text("SELECT id_utilisateur, prenom, nom FROM utilisateur WHERE actif = 1 ORDER BY nom")
-            ).fetchall()
-        finally:
-            db.close()
-        if tlist and ulist:
-            with st.form("assign_tache"):
-                ta = st.selectbox("Tâche", options=[(t[0], f"#{t[0]} {t[1]}") for t in tlist], format_func=lambda x: x[1])
-                ua = st.selectbox("Utilisateur", options=[(u[0], f"{u[1]} {u[2]}") for u in ulist], format_func=lambda x: x[1])
-                if st.form_submit_button("Affecter"):
+    manageable_projects = [p for p in projets_creation if int(p[0]) in manageable_project_ids]
+    if manageable_projects:
+        with st.expander("Créer une tâche", expanded=False):
+            with st.form("create_tache"):
+                titre = st.text_input("Titre *", max_chars=200)
+                desc = st.text_area("Description")
+                proj = st.selectbox(
+                    "Projet *", options=[(p[0], p[1]) for p in manageable_projects],
+                    format_func=lambda x: x[1],
+                )
+                d1 = st.date_input("Date de début prévue *", value=date.today(), key="td1")
+                d2 = st.date_input("Date de fin prévue *", value=date.today(), key="td2")
+                av = st.slider("Avancement %", 0, 100, 0)
+                statut = st.selectbox("Statut initial", svc.TASK_STATUS, key="tst")
+                priorite = st.selectbox("Priorité", svc.PRIORITIES, key="tpr")
+                if st.form_submit_button("Créer la tâche"):
+                    db = get_session()
                     try:
-                        db_exec(
-                            "INSERT INTO tache_assignee (id_tache, id_utilisateur) VALUES (:t,:u)",
-                            {"t": ta[0], "u": ua[0]},
+                        if not titre.strip():
+                            raise svc.ValidationError("Le titre est obligatoire.")
+                        svc.validate_date_range(d1, d2)
+                        if not can_manage_project(db, int(proj[0])):
+                            raise svc.PermissionDenied("Action non autorisée sur ce projet.")
+                        result = db.execute(
+                            text(
+                                "INSERT INTO tache (titre, description, date_debut_prevue, date_fin_prevue, "
+                                "avancement, statut, priorite, id_projet) "
+                                "VALUES (:titre, :desc, :d1, :d2, :av, :statut, :prio, :pid)"
+                            ),
+                            {
+                                "titre": titre.strip(),
+                                "desc": (desc or "").strip() or None,
+                                "d1": d1,
+                                "d2": d2,
+                                "av": av,
+                                "statut": statut,
+                                "prio": priorite,
+                                "pid": int(proj[0]),
+                            },
                         )
-                        st.success("Affectation enregistrée.")
+                        task_id = int(result.lastrowid)
+                        svc.log_activity(
+                            db, task_id, uid, "CREATION",
+                            f"Création de la tâche « {titre.strip()} ».",
+                        )
+                        svc.notify_users(
+                            db,
+                            project_chef_ids(db, int(proj[0])),
+                            f"Nouvelle tâche « {titre.strip()} » dans le projet « {proj[1]} ».",
+                            "TACHE",
+                            exclude_user_id=uid,
+                        )
+                        db.commit()
+                        st.success("Tâche créée.")
                         st.rerun()
                     except Exception as ex:
-                        st.error(f"Erreur (déjà affecté ?) : {ex}")
-            tid_view = st.selectbox(
-                "Voir affectations pour la tâche", options=[(t[0], f"#{t[0]} {t[1]}") for t in tlist], format_func=lambda x: x[1], key="tass_view"
+                        db.rollback()
+                        show_error("Création impossible.", ex)
+                    finally:
+                        db.close()
+
+    if not taches:
+        return
+
+    editable_manage = [t for t in taches if int(t[0]) in manageable_task_ids]
+    if editable_manage:
+        st.subheader("Modifier / supprimer une tâche")
+        tsel = st.selectbox(
+            "Tâche", options=[(t[0], f"#{t[0]} {t[1]} — {t[9]}") for t in editable_manage],
+            format_func=lambda x: x[1], key="task_edit_sel",
+        )
+        task = next(t for t in taches if int(t[0]) == int(tsel[0]))
+        with st.form(f"edit_task_{task[0]}"):
+            titre = st.text_input("Titre *", value=task[1], max_chars=200)
+            desc = st.text_area("Description", value=task[2] or "")
+            d1 = st.date_input("Date de début *", value=as_date(task[3]), key=f"td1_{task[0]}")
+            d2 = st.date_input("Date de fin prévue *", value=as_date(task[4]), key=f"td2_{task[0]}")
+            av = st.slider("Avancement %", 0, 100, int(as_float(task[5])), key=f"tav_{task[0]}")
+            statut = st.selectbox(
+                "Statut", svc.TASK_STATUS,
+                index=svc.TASK_STATUS.index(task[6]) if task[6] in svc.TASK_STATUS else 0,
+                key=f"tst_{task[0]}",
             )
-            db = get_session()
-            try:
-                ass = db.execute(
+            priorite = st.selectbox(
+                "Priorité", svc.PRIORITIES,
+                index=svc.PRIORITIES.index(task[7]) if task[7] in svc.PRIORITIES else 1,
+                key=f"tpr_{task[0]}",
+            )
+            if st.form_submit_button("Enregistrer"):
+                db = get_session()
+                try:
+                    if not titre.strip():
+                        raise svc.ValidationError("Le titre est obligatoire.")
+                    svc.validate_date_range(d1, d2)
+                    if not can_manage_task(db, int(task[0])):
+                        raise svc.PermissionDenied("Action non autorisée.")
+                    db.execute(
+                        text(
+                            "UPDATE tache SET titre=:titre, description=:desc, date_debut_prevue=:d1, "
+                            "date_fin_prevue=:d2, avancement=:av, statut=:statut, priorite=:prio "
+                            "WHERE id_tache=:id"
+                        ),
+                        {
+                            "titre": titre.strip(),
+                            "desc": (desc or "").strip() or None,
+                            "d1": d1,
+                            "d2": d2,
+                            "av": av,
+                            "statut": statut,
+                            "prio": priorite,
+                            "id": int(task[0]),
+                        },
+                    )
+                    svc.log_activity(
+                        db, int(task[0]), uid, "MISE_A_JOUR",
+                        f"Mise à jour de la tâche : statut {statut}, avancement {av} %.",
+                    )
+                    if statut != task[6] or av != int(as_float(task[5])):
+                        svc.notify_users(
+                            db, task_stakeholders(db, int(task[0])),
+                            f"La tâche « {titre.strip()} » a été mise à jour "
+                            f"(statut {statut}, avancement {av} %).",
+                            "TACHE", exclude_user_id=uid,
+                        )
+                    db.commit()
+                    st.success("Tâche mise à jour.")
+                    st.rerun()
+                except Exception as ex:
+                    db.rollback()
+                    show_error("Mise à jour impossible.", ex)
+                finally:
+                    db.close()
+        with st.expander("Supprimer cette tâche"):
+            st.warning("La suppression efface aussi les activités et documents liés.")
+            confirm = st.checkbox("Je confirme la suppression.", key=f"del_task_{task[0]}")
+            if st.button("Supprimer la tâche", disabled=not confirm, key=f"del_task_btn_{task[0]}"):
+                db = get_session()
+                try:
+                    if not can_manage_task(db, int(task[0])):
+                        raise svc.PermissionDenied("Action non autorisée.")
+                    db.execute(text("DELETE FROM tache WHERE id_tache=:id"), {"id": int(task[0])})
+                    db.commit()
+                    st.success("Tâche supprimée.")
+                    st.rerun()
+                except Exception as ex:
+                    db.rollback()
+                    show_error("Suppression impossible.", ex)
+                finally:
+                    db.close()
+
+    # Mise à jour rapide par un membre affecté
+    contributable = [
+        t for t in taches
+        if int(t[0]) in contributable_task_ids and int(t[0]) not in manageable_task_ids
+    ]
+    if contributable:
+        st.subheader("Mettre à jour mon avancement")
+        tsel2 = st.selectbox(
+            "Tâche affectée", options=[(t[0], f"#{t[0]} {t[1]}") for t in contributable],
+            format_func=lambda x: x[1], key="task_contrib_sel",
+        )
+        task2 = next(t for t in taches if int(t[0]) == int(tsel2[0]))
+        with st.form(f"contrib_task_{task2[0]}"):
+            av2 = st.slider("Avancement %", 0, 100, int(as_float(task2[5])), key=f"cav_{task2[0]}")
+            statut2 = st.selectbox(
+                "Statut", svc.TASK_STATUS,
+                index=svc.TASK_STATUS.index(task2[6]) if task2[6] in svc.TASK_STATUS else 0,
+                key=f"cst_{task2[0]}",
+            )
+            if st.form_submit_button("Mettre à jour"):
+                db = get_session()
+                try:
+                    if not can_contribute_task(db, int(task2[0])):
+                        raise svc.PermissionDenied("Action non autorisée.")
+                    db.execute(
+                        text("UPDATE tache SET avancement=:av, statut=:statut WHERE id_tache=:id"),
+                        {"av": av2, "statut": statut2, "id": int(task2[0])},
+                    )
+                    svc.log_activity(
+                        db, int(task2[0]), uid, "MISE_A_JOUR_STATUT",
+                        f"Avancement mis à jour : {av2} %, statut {statut2}.",
+                    )
+                    svc.notify_users(
+                        db, task_stakeholders(db, int(task2[0])),
+                        f"La tâche « {task2[1]} » a été mise à jour par "
+                        f"{st.session_state.user_prenom} {st.session_state.user_nom} "
+                        f"(avancement {av2} %, statut {statut2}).",
+                        "TACHE", exclude_user_id=uid,
+                    )
+                    db.commit()
+                    st.success("Avancement enregistré.")
+                    st.rerun()
+                except Exception as ex:
+                    db.rollback()
+                    show_error("Mise à jour impossible.", ex)
+                finally:
+                    db.close()
+
+    # Affectations
+    assignable = [t for t in taches if int(t[0]) in manageable_task_ids]
+    if assignable:
+        st.subheader("Affectations")
+        tsel3 = st.selectbox(
+            "Tâche à affecter", options=[(t[0], f"#{t[0]} {t[1]}") for t in assignable],
+            format_func=lambda x: x[1], key="task_assign_sel",
+        )
+        task3 = next(t for t in taches if int(t[0]) == int(tsel3[0]))
+        db = get_session()
+        try:
+            pid = svc.task_project_id(db, int(task3[0]))
+            participant_ids = svc.project_participant_ids(db, pid) if pid else []
+            current_assignees = svc.task_assignee_ids(db, int(task3[0]))
+            if participant_ids:
+                rows = db.execute(
                     text(
-                        "SELECT u.prenom, u.nom, u.email, ta.date_affectation "
-                        "FROM tache_assignee ta JOIN utilisateur u ON u.id_utilisateur = ta.id_utilisateur "
-                        "WHERE ta.id_tache = :id ORDER BY u.nom"
-                    ),
-                    {"id": tid_view[0]},
+                        "SELECT id_utilisateur, prenom, nom, email FROM utilisateur "
+                        "WHERE id_utilisateur IN " + svc.sql_id_list(participant_ids) +
+                        " AND actif=1 ORDER BY nom, prenom"
+                    )
                 ).fetchall()
-            finally:
-                db.close()
-            if ass:
-                st.dataframe(
-                    [{"Prénom": a[0], "Nom": a[1], "Email": a[2], "Depuis": str(a[3])} for a in ass],
-                    use_container_width=True,
-                )
             else:
-                st.caption("Aucune affectation pour cette tâche.")
+                rows = []
+        except Exception as ex:
+            show_error("Lecture des affectations impossible.", ex)
+            st.stop()
+        finally:
+            db.close()
+        if not rows:
+            st.info("Ajoutez d'abord des participants au projet concerné (page Projets).")
         else:
-            st.caption("Besoin d’au moins une tâche et un utilisateur actif.")
+            options = [(r[0], f"{r[1]} {r[2]} ({r[3]})") for r in rows]
+            with st.form(f"assign_task_{task3[0]}"):
+                selected = st.multiselect(
+                    "Utilisateurs affectés", options=options,
+                    default=[o for o in options if int(o[0]) in current_assignees],
+                    format_func=lambda x: x[1],
+                )
+                if st.form_submit_button("Enregistrer les affectations"):
+                    db = get_session()
+                    try:
+                        if not can_manage_task(db, int(task3[0])):
+                            raise svc.PermissionDenied("Action non autorisée.")
+                        new_ids = {int(o[0]) for o in selected}
+                        added = new_ids - set(current_assignees)
+                        removed = set(current_assignees) - new_ids
+                        for target_uid in removed:
+                            db.execute(
+                                text("DELETE FROM tache_assignee WHERE id_tache=:tid AND id_utilisateur=:uid"),
+                                {"tid": int(task3[0]), "uid": int(target_uid)},
+                            )
+                        for target_uid in added:
+                            db.execute(
+                                text("INSERT INTO tache_assignee (id_tache, id_utilisateur) VALUES (:tid, :uid)"),
+                                {"tid": int(task3[0]), "uid": int(target_uid)},
+                            )
+                            svc.notify_user(
+                                db, int(target_uid),
+                                f"Vous êtes affecté à la tâche « {task3[1]} ».",
+                                "AFFECTATION",
+                            )
+                        if added or removed:
+                            svc.log_activity(
+                                db, int(task3[0]), uid, "REASSIGNATION",
+                                f"Affectations mises à jour : +{len(added)} / -{len(removed)}.",
+                            )
+                            svc.notify_users(
+                                db, task_stakeholders(db, int(task3[0])),
+                                f"Les affectations de la tâche « {task3[1]} » ont été modifiées.",
+                                "AFFECTATION", exclude_user_id=uid,
+                            )
+                            db.commit()
+                            st.success("Affectations enregistrées.")
+                            st.rerun()
+                        else:
+                            st.info("Aucun changement.")
+                    except Exception as ex:
+                        db.rollback()
+                        show_error("Enregistrement impossible.", ex)
+                    finally:
+                        db.close()
 
 
-def page_activites():
-    st.title("Activités / journal (par tâche)")
+# ---------------------------------------------------------------------------
+# Activités / commentaires
+# ---------------------------------------------------------------------------
+def page_activites() -> None:
+    st.title("Activités et commentaires")
+    st.caption("Historique des actions par tâche. Les commentaires sont tracés avec auteur et horodatage.")
     db = get_session()
     try:
-        taches = db.execute(text("SELECT id_tache, titre FROM tache ORDER BY id_tache DESC LIMIT 200")).fetchall()
+        tids = visible_task_ids(db)
+        taches = (
+            db.execute(
+                text(
+                    "SELECT t.id_tache, t.titre, p.titre FROM tache t "
+                    "JOIN projet p ON p.id_projet=t.id_projet "
+                    "WHERE t.id_tache IN " + svc.sql_id_list(tids) +
+                    " ORDER BY t.id_tache DESC"
+                )
+            ).fetchall()
+            if tids else []
+        )
+    except Exception as ex:
+        show_error("Lecture des tâches impossible.", ex)
+        st.stop()
     finally:
         db.close()
     if not taches:
-        st.info("Aucune tâche.")
+        st.info("Aucune tâche accessible.")
         return
-    tid = st.selectbox("Tâche", options=[(t[0], t[1]) for t in taches], format_func=lambda x: f"#{x[0]} - {x[1]}")
+    tid = st.selectbox(
+        "Tâche", options=[(t[0], f"#{t[0]} {t[1]} — {t[2]}") for t in taches],
+        format_func=lambda x: x[1],
+    )
     db = get_session()
     try:
         acts = db.execute(
             text(
                 "SELECT a.id_activite, a.type_activite, a.description, a.date_heure, u.prenom, u.nom "
-                "FROM activite a JOIN utilisateur u ON u.id_utilisateur = a.id_utilisateur "
-                "WHERE a.id_tache = :id ORDER BY a.date_heure DESC LIMIT 100"
+                "FROM activite a JOIN utilisateur u ON u.id_utilisateur=a.id_utilisateur "
+                "WHERE a.id_tache=:tid ORDER BY a.date_heure DESC, a.id_activite DESC LIMIT 200"
             ),
-            {"id": tid[0]},
+            {"tid": int(tid[0])},
         ).fetchall()
+    except Exception as ex:
+        show_error("Lecture de l'historique impossible.", ex)
+        st.stop()
     finally:
         db.close()
     if acts:
         st.dataframe(
-            [{"ID": a[0], "Type": a[1], "Description": a[2], "Date": str(a[3]), "Auteur": f"{a[4]} {a[5]}"} for a in acts],
-            use_container_width=True,
+            [
+                {
+                    "ID": a[0],
+                    "Type": a[1],
+                    "Description": a[2],
+                    "Date": str(a[3]),
+                    "Auteur": f"{a[4]} {a[5]}",
+                }
+                for a in acts
+            ],
+            width="stretch",
+            hide_index=True,
         )
     else:
         st.info("Aucune activité pour cette tâche.")
 
-    with st.form("add_act"):
-        type_act = st.selectbox("Type", ["COMMENTAIRE", "MISE_A_JOUR_STATUT", "MISE_A_JOUR", "CREATION", "REASSIGNATION", "AJOUT_DOCUMENT"])
-        desc = st.text_area("Description *")
-        if st.form_submit_button("Ajouter une activité/commentaire"):
-            if not desc.strip():
-                st.error("Description obligatoire.")
-            else:
-                try:
-                    db_exec(
-                        "INSERT INTO activite (id_tache, id_utilisateur, type_activite, description) VALUES (:t,:u,:ty,:d)",
-                        {"t": tid[0], "u": st.session_state.user_id, "ty": type_act, "d": desc.strip()},
-                    )
-                    st.success("Activité ajoutée.")
-                    st.rerun()
-                except Exception as ex:
-                    st.error(f"Erreur : {ex}")
-
-
-def page_notifications():
-    st.title("Notifications")
-    uid = st.session_state.user_id
-    db = get_session()
-    try:
-        rows = db.execute(
-            text(
-                "SELECT id_notification, message, type_notification, statut_lecture, date_creation "
-                "FROM notification WHERE id_utilisateur = :uid ORDER BY date_creation DESC LIMIT 100"
-            ),
-            {"uid": uid},
-        ).fetchall()
-    finally:
-        db.close()
-    if rows:
-        st.dataframe(
-            [
-                {"ID": r[0], "Message": r[1], "Type": r[2], "Statut": r[3], "Date": str(r[4])}
-                for r in rows
-            ],
-            use_container_width=True,
-        )
-        non_lues = [r[0] for r in rows if r[3] == "NON_LU"]
-        if non_lues and st.button("Marquer toutes comme lues (cette liste)"):
+    with st.form("add_comment"):
+        comment = st.text_area("Commentaire *", max_chars=5000)
+        if st.form_submit_button("Publier le commentaire"):
+            db = get_session()
             try:
-                for nid in non_lues:
-                    db_exec(
-                        "UPDATE notification SET statut_lecture='LU' WHERE id_notification=:id AND id_utilisateur=:uid",
-                        {"id": nid, "uid": uid},
-                    )
-                st.success("Mises à jour effectuées.")
+                if not svc.user_can_view_task(db, current_uid(), st.session_state.user_role, int(tid[0])):
+                    raise svc.PermissionDenied("Vous n'avez pas accès à cette tâche.")
+                svc.log_activity(db, int(tid[0]), current_uid(), "COMMENTAIRE", comment or "")
+                svc.notify_users(
+                    db, task_stakeholders(db, int(tid[0])),
+                    f"Nouveau commentaire de {st.session_state.user_prenom} "
+                    f"{st.session_state.user_nom} sur la tâche « {tid[1]} ».",
+                    "COMMENTAIRE", exclude_user_id=current_uid(),
+                )
+                db.commit()
+                st.success("Commentaire publié.")
                 st.rerun()
             except Exception as ex:
-                st.error(f"Erreur : {ex}")
-    else:
-        st.info("Aucune notification.")
+                db.rollback()
+                show_error("Publication impossible.", ex)
+            finally:
+                db.close()
 
 
-def page_documents():
+# ---------------------------------------------------------------------------
+# Documents
+# ---------------------------------------------------------------------------
+def page_documents() -> None:
     st.title("Documents")
-    st.caption("Fichiers stockés localement (dossier uploads). Sur Streamlit Cloud, prévoir stockage persistant externe.")
-    uid = st.session_state.user_id
+    st.caption(
+        "Les fichiers sont stockés dans la base de données (table document_blob) : "
+        "ils restent disponibles après redémarrage ou redéploiement."
+    )
+    uid = current_uid()
     db = get_session()
     try:
-        projets = db.execute(text("SELECT id_projet, titre FROM projet ORDER BY titre")).fetchall()
-        taches = db.execute(text("SELECT id_tache, titre FROM tache ORDER BY id_tache DESC LIMIT 200")).fetchall()
+        pids = visible_project_ids(db)
+        tids = visible_task_ids(db)
+        projets = (
+            db.execute(
+                text("SELECT id_projet, titre FROM projet WHERE id_projet IN " +
+                     svc.sql_id_list(pids) + " ORDER BY titre")
+            ).fetchall()
+            if pids else []
+        )
+        taches = (
+            db.execute(
+                text("SELECT id_tache, titre FROM tache WHERE id_tache IN " +
+                     svc.sql_id_list(tids) + " ORDER BY id_tache DESC")
+            ).fetchall()
+            if tids else []
+        )
+    except Exception as ex:
+        show_error("Lecture des cibles impossible.", ex)
+        st.stop()
     finally:
         db.close()
-    cibles = ["Aucun (annuler)"] + [f"PROJET:{p[0]} — {p[1]}" for p in projets] + [f"TACHE:{t[0]} — {t[1]}" for t in taches]
-    with st.expander("Téléverser un document"):
-        cible = st.selectbox("Rattacher à", cibles, key="doc_cible")
-        up = st.file_uploader("Fichier", key="doc_file")
+
+    targets = ["— Choisir —"] + [f"PROJET|{p[0]}|{p[1]}" for p in projets] + [
+        f"TACHE|{t[0]}|{t[1]}" for t in taches
+    ]
+    with st.expander("Téléverser un document", expanded=False):
+        cible = st.selectbox("Rattacher à *", targets, key="doc_target")
+        up = st.file_uploader("Fichier (16 Mo maximum)", key="doc_file")
         if st.button("Envoyer le document"):
-            if cible == "Aucun (annuler)":
+            if cible == "— Choisir —":
                 st.error("Choisissez un projet ou une tâche.")
-            elif not up:
+            elif up is None:
                 st.error("Aucun fichier sélectionné.")
             else:
+                db = get_session()
                 try:
-                    import uuid
-
-                    safe_name = up.name.replace("/", "_").replace("\\", "_")
-                    stored = f"{uuid.uuid4().hex}_{safe_name}"
-                    dest = get_upload_folder() / stored
-                    dest.write_bytes(up.getvalue())
-                    id_projet = None
-                    id_tache = None
-                    if cible.startswith("PROJET:"):
-                        id_projet = int(cible.split(":", 1)[1].split(" —", 1)[0].strip())
+                    kind, raw_id, label = cible.split("|", 2)
+                    target_id = int(raw_id)
+                    data = up.getvalue()
+                    if kind == "PROJET":
+                        if target_id not in set(visible_project_ids(db)):
+                            raise svc.PermissionDenied("Projet non accessible.")
+                        doc_id = svc.create_document(
+                            db, uid, up.name, up.type or "application/octet-stream", data,
+                            project_id=target_id,
+                        )
+                        svc.notify_users(
+                            db, svc.project_participant_ids(db, target_id),
+                            f"Nouveau document « {up.name} » sur le projet « {label} ».",
+                            "DOCUMENT", exclude_user_id=uid,
+                        )
                     else:
-                        id_tache = int(cible.split(":", 1)[1].split(" —", 1)[0].strip())
-                    db_exec(
-                        "INSERT INTO document (nom_fichier, type_mime, taille_octets, chemin_stockage, id_utilisateur, id_projet, id_tache) "
-                        "VALUES (:nf,:tm,:sz,:cs,:uid,:ip,:it)",
-                        {
-                            "nf": safe_name,
-                            "tm": up.type or "application/octet-stream",
-                            "sz": len(up.getvalue()),
-                            "cs": stored,
-                            "uid": uid,
-                            "ip": id_projet,
-                            "it": id_tache,
-                        },
-                    )
-                    st.success("Document enregistré.")
+                        if target_id not in set(visible_task_ids(db)):
+                            raise svc.PermissionDenied("Tâche non accessible.")
+                        doc_id = svc.create_document(
+                            db, uid, up.name, up.type or "application/octet-stream", data,
+                            task_id=target_id,
+                        )
+                        project_id = svc.task_project_id(db, target_id)
+                        svc.log_activity(
+                            db, target_id, uid, "AJOUT_DOCUMENT",
+                            f"Ajout du document « {up.name} » ({len(data)} octets).",
+                        )
+                        if project_id:
+                            svc.notify_users(
+                                db, task_stakeholders(db, target_id),
+                                f"Nouveau document « {up.name} » sur la tâche « {label} ».",
+                                "DOCUMENT", exclude_user_id=uid,
+                            )
+                    db.commit()
+                    st.success(f"Document enregistré (ID {doc_id}).")
                     st.rerun()
                 except Exception as ex:
-                    st.error(f"Erreur : {ex}")
+                    db.rollback()
+                    show_error("Téléversement impossible.", ex)
+                finally:
+                    db.close()
 
     db = get_session()
     try:
         docs = db.execute(
             text(
-                "SELECT d.id_document, d.nom_fichier, d.type_mime, d.taille_octets, d.date_upload, d.chemin_stockage, "
-                "d.id_utilisateur, d.id_projet, d.id_tache, u.prenom, u.nom "
-                "FROM document d JOIN utilisateur u ON u.id_utilisateur = d.id_utilisateur "
-                "ORDER BY d.id_document DESC LIMIT 200"
+                "SELECT d.id_document, d.nom_fichier, d.type_mime, d.taille_octets, d.date_upload, "
+                "d.chemin_stockage, d.id_utilisateur, d.id_projet, d.id_tache, u.prenom, u.nom, "
+                "p.titre, t.titre "
+                "FROM document d JOIN utilisateur u ON u.id_utilisateur=d.id_utilisateur "
+                "LEFT JOIN projet p ON p.id_projet=d.id_projet "
+                "LEFT JOIN tache t ON t.id_tache=d.id_tache "
+                "ORDER BY d.id_document DESC LIMIT 500"
             )
         ).fetchall()
+        pids_set = set(visible_project_ids(db))
+        tids_set = set(visible_task_ids(db))
+    except Exception as ex:
+        show_error("Lecture des documents impossible.", ex)
+        st.stop()
     finally:
         db.close()
-    if not docs:
-        st.info("Aucun document.")
+
+    visible_docs = [
+        d for d in docs
+        if (d[7] is not None and int(d[7]) in pids_set)
+        or (d[8] is not None and int(d[8]) in tids_set)
+    ]
+    if not visible_docs:
+        st.info("Aucun document accessible.")
         return
-    for d in docs:
-        col1, col2, col3 = st.columns([3, 2, 2])
-        cible_txt = f"Projet #{d[7]}" if d[7] else f"Tâche #{d[8]}"
-        col1.markdown(f"**{d[1]}**  \n{cible_txt} — {d[9]} {d[10]} — {d[4]}")
-        col2.caption(f"{d[2]} ({d[3]} o)")
-        pfile = get_upload_folder() / str(d[5])
-        if pfile.exists():
-            col3.download_button("Télécharger", data=pfile.read_bytes(), file_name=d[1], key=f"dl_{d[0]}")
+    for d in visible_docs:
+        col1, col2, col3, col4 = st.columns([3, 2, 1.3, 1])
+        cible_txt = f"Projet : {d[11]}" if d[7] else f"Tâche : {d[12]}"
+        col1.text(f"{d[1]} — {cible_txt} — déposé par {d[9]} {d[10]} — {d[4]}")
+        col2.caption(f"{d[2]} — {int(d[3])} octets")
+        db = get_session()
+        try:
+            blob = svc.get_document_blob(db, int(d[0]))
+        except Exception:
+            blob = None
+        finally:
+            db.close()
+        if blob is None and not str(d[5]).startswith("db://"):
+            legacy = get_upload_folder() / Path(str(d[5])).name
+            if legacy.exists():
+                blob = legacy.read_bytes()
+        if blob is not None:
+            col3.download_button(
+                "Télécharger", data=blob, file_name=d[1], mime=d[2],
+                key=f"dl_doc_{d[0]}", width="stretch",
+            )
         else:
-            col3.caption("Fichier absent (local)")
-        if is_admin() or d[6] == uid:
-            if st.button("Supprimer", key=f"rm_{d[0]}"):
+            col3.caption("Fichier indisponible")
+        doc_dict = {
+            "id_document": d[0],
+            "id_utilisateur": int(d[6]),
+            "id_projet": int(d[7]) if d[7] else None,
+            "id_tache": int(d[8]) if d[8] else None,
+            "chemin_stockage": d[5],
+        }
+        db = get_session()
+        try:
+            allowed = svc.user_can_delete_document(
+                db, uid, st.session_state.user_role, doc_dict
+            )
+        finally:
+            db.close()
+        if allowed:
+            if col4.button("Supprimer", key=f"rm_doc_{d[0]}"):
+                db = get_session()
                 try:
-                    if pfile.exists():
-                        pfile.unlink()
-                except Exception:
-                    pass
-                try:
-                    db_exec("DELETE FROM document WHERE id_document=:id", {"id": d[0]})
-                    st.success("Supprimé.")
+                    svc.delete_document(db, int(d[0]))
+                    db.commit()
+                    st.success("Document supprimé.")
                     st.rerun()
                 except Exception as ex:
-                    st.error(f"Erreur : {ex}")
+                    db.rollback()
+                    show_error("Suppression impossible.", ex)
+                finally:
+                    db.close()
         st.divider()
 
 
-def page_mot_de_passe():
+# ---------------------------------------------------------------------------
+# Notifications
+# ---------------------------------------------------------------------------
+def page_notifications() -> None:
+    st.title("Notifications")
+    uid = current_uid()
+    db = get_session()
+    try:
+        rows = db.execute(
+            text(
+                "SELECT id_notification, message, type_notification, statut_lecture, date_creation "
+                "FROM notification WHERE id_utilisateur=:uid ORDER BY date_creation DESC LIMIT 200"
+            ),
+            {"uid": uid},
+        ).fetchall()
+    except Exception as ex:
+        show_error("Lecture des notifications impossible.", ex)
+        st.stop()
+    finally:
+        db.close()
+    if not rows:
+        st.info("Aucune notification.")
+        return
+    st.dataframe(
+        [
+            {
+                "ID": r[0],
+                "Message": r[1],
+                "Type": r[2],
+                "Statut": r[3],
+                "Date": str(r[4]),
+            }
+            for r in rows
+        ],
+        width="stretch",
+        hide_index=True,
+    )
+    unread = [int(r[0]) for r in rows if r[3] == "NON_LU"]
+    c1, c2 = st.columns(2)
+    if unread and c1.button("Marquer tout comme lu"):
+        db = get_session()
+        try:
+            db.execute(
+                text("UPDATE notification SET statut_lecture='LU' WHERE id_utilisateur=:uid AND statut_lecture='NON_LU'"),
+                {"uid": uid},
+            )
+            db.commit()
+            st.success("Notifications marquées comme lues.")
+            st.rerun()
+        except Exception as ex:
+            db.rollback()
+            show_error("Mise à jour impossible.", ex)
+        finally:
+            db.close()
+    if c2.button("Supprimer les notifications lues"):
+        db = get_session()
+        try:
+            db.execute(
+                text("DELETE FROM notification WHERE id_utilisateur=:uid AND statut_lecture='LU'"),
+                {"uid": uid},
+            )
+            db.commit()
+            st.success("Notifications lues supprimées.")
+            st.rerun()
+        except Exception as ex:
+            db.rollback()
+            show_error("Suppression impossible.", ex)
+        finally:
+            db.close()
+
+
+# ---------------------------------------------------------------------------
+# Mot de passe
+# ---------------------------------------------------------------------------
+def page_mot_de_passe() -> None:
     st.title("Changer mon mot de passe")
     with st.form("pwd_form"):
         cur = st.text_input("Mot de passe actuel", type="password")
-        new = st.text_input("Nouveau mot de passe (min 8 caractères)", type="password")
+        new = st.text_input("Nouveau mot de passe (8 caractères minimum)", type="password")
         conf = st.text_input("Confirmer le nouveau mot de passe", type="password")
         if st.form_submit_button("Enregistrer"):
-            if len(new or "") < 8:
-                st.error("Le mot de passe doit contenir au moins 8 caractères.")
-            elif new != conf:
+            if new != conf:
                 st.error("La confirmation ne correspond pas.")
             else:
                 db = get_session()
                 try:
-                    row = db.execute(
-                        text("SELECT mot_de_passe_hash FROM utilisateur WHERE id_utilisateur=:id"),
-                        {"id": st.session_state.user_id},
-                    ).fetchone()
-                    if not row or not check_password_hash(row[0], cur or ""):
+                    svc.validate_password(new)
+                    ok = svc.change_user_password(db, current_uid(), cur or "", new)
+                    if not ok:
+                        db.rollback()
                         st.error("Mot de passe actuel incorrect.")
                     else:
-                        db.execute(
-                            text("UPDATE utilisateur SET mot_de_passe_hash=:h WHERE id_utilisateur=:id"),
-                            {"h": generate_password_hash(new), "id": st.session_state.user_id},
-                        )
                         db.commit()
                         st.success("Mot de passe mis à jour.")
                 except Exception as ex:
-                    st.error(f"Erreur : {ex}")
+                    db.rollback()
+                    show_error("Mise à jour impossible.", ex)
                 finally:
                     db.close()
 
 
-def page_admin_utilisateurs():
+# ---------------------------------------------------------------------------
+# Administration des utilisateurs
+# ---------------------------------------------------------------------------
+def page_admin_utilisateurs() -> None:
     if not is_admin():
         st.warning("Accès réservé aux administrateurs.")
         return
     st.title("Utilisateurs")
     db = get_session()
     try:
-        rows = db.execute(
-            text("SELECT id_utilisateur, nom, prenom, email, role, actif FROM utilisateur ORDER BY id_utilisateur DESC")
+        users = db.execute(
+            text(
+                "SELECT id_utilisateur, nom, prenom, email, telephone, role, actif, date_inscription "
+                "FROM utilisateur ORDER BY id_utilisateur DESC"
+            )
         ).fetchall()
+        active_admins = db.execute(
+            text("SELECT COUNT(*) FROM utilisateur WHERE role='ADMIN' AND actif=1")
+        ).scalar() or 0
+    except Exception as ex:
+        show_error("Lecture des utilisateurs impossible.", ex)
+        st.stop()
     finally:
         db.close()
     st.dataframe(
-        [{"ID": r[0], "Nom": r[1], "Prénom": r[2], "Email": r[3], "Rôle": r[4], "Actif": bool(r[5])} for r in rows],
-        use_container_width=True,
+        [
+            {
+                "ID": u[0],
+                "Nom": u[1],
+                "Prénom": u[2],
+                "Email": u[3],
+                "Téléphone": u[4] or "",
+                "Rôle": u[5],
+                "Actif": bool(u[6]),
+                "Inscription": str(u[7]),
+            }
+            for u in users
+        ],
+        width="stretch",
+        hide_index=True,
     )
-    st.caption("Création/suppression d’utilisateurs : privilégier scripts SQL/admin sécurisés pour cette version.")
+
+    st.subheader("Créer un utilisateur")
+    with st.form("create_user"):
+        c1, c2 = st.columns(2)
+        nom = c1.text_input("Nom *", max_chars=100)
+        prenom = c2.text_input("Prénom *", max_chars=100)
+        c3, c4 = st.columns(2)
+        email = c3.text_input("Email *", max_chars=150)
+        tel = c4.text_input("Téléphone", max_chars=30)
+        c5, c6 = st.columns(2)
+        role = c5.selectbox("Rôle global", svc.VALID_ROLES, index=2)
+        password = c6.text_input("Mot de passe initial * (8 min.)", type="password")
+        confirm = st.text_input("Confirmer le mot de passe *", type="password")
+        if st.form_submit_button("Créer le compte"):
+            db = get_session()
+            try:
+                if password != confirm:
+                    raise svc.ValidationError("La confirmation du mot de passe ne correspond pas.")
+                new_id = svc.create_user(
+                    db, nom, prenom, email, password, role=role, telephone=tel
+                )
+                db.commit()
+                st.success(f"Utilisateur créé (ID {new_id}). Communiquez-lui son mot de passe par un canal sûr.")
+                st.rerun()
+            except Exception as ex:
+                db.rollback()
+                show_error("Création impossible.", ex)
+            finally:
+                db.close()
+
+    st.subheader("Gérer un utilisateur")
+    sel = st.selectbox(
+        "Utilisateur", options=[(u[0], f"{u[2]} {u[1]} — {u[3]} ({u[5]})") for u in users],
+        format_func=lambda x: x[1], key="admin_user_sel",
+    )
+    user = next(u for u in users if int(u[0]) == int(sel[0]))
+    is_self = int(user[0]) == current_uid()
+    with st.form(f"manage_user_{user[0]}"):
+        role_new = st.selectbox(
+            "Rôle global", svc.VALID_ROLES,
+            index=svc.VALID_ROLES.index(user[5]) if user[5] in svc.VALID_ROLES else 2,
+            disabled=is_self,
+        )
+        actif_new = st.checkbox("Compte actif", value=bool(user[6]), disabled=is_self)
+        if st.form_submit_button("Enregistrer rôle / état", disabled=is_self):
+            db = get_session()
+            try:
+                if is_self:
+                    raise svc.PermissionDenied("Vous ne pouvez pas modifier votre propre rôle ou désactiver votre compte.")
+                if user[5] == svc.ROLE_ADMIN and bool(user[6]):
+                    will_remove_admin = role_new != svc.ROLE_ADMIN or not actif_new
+                    if will_remove_admin and int(active_admins) <= 1:
+                        raise svc.ValidationError("Impossible de retirer le dernier administrateur actif.")
+                svc.set_user_role(db, int(user[0]), role_new)
+                svc.set_user_active(db, int(user[0]), actif_new)
+                db.commit()
+                st.success("Utilisateur mis à jour.")
+                st.rerun()
+            except Exception as ex:
+                db.rollback()
+                show_error("Mise à jour impossible.", ex)
+            finally:
+                db.close()
+    if is_self:
+        st.caption("Utilisez « Changer mon mot de passe » pour votre propre compte.")
+
+    with st.expander("Réinitialiser le mot de passe"):
+        with st.form(f"reset_pwd_{user[0]}"):
+            new_pwd = st.text_input("Nouveau mot de passe (8 min.)", type="password")
+            new_pwd2 = st.text_input("Confirmer", type="password")
+            if st.form_submit_button("Réinitialiser"):
+                if new_pwd != new_pwd2:
+                    st.error("La confirmation ne correspond pas.")
+                else:
+                    db = get_session()
+                    try:
+                        svc.reset_user_password(db, int(user[0]), new_pwd)
+                        db.commit()
+                        st.success("Mot de passe réinitialisé. Communiquez-le par un canal sûr.")
+                    except Exception as ex:
+                        db.rollback()
+                        show_error("Réinitialisation impossible.", ex)
+                    finally:
+                        db.close()
 
 
-def main():
+# ---------------------------------------------------------------------------
+# Navigation
+# ---------------------------------------------------------------------------
+PAGES = {
+    "Tableau de bord": page_dashboard,
+    "Organisations": page_organisations,
+    "Équipes": page_equipes,
+    "Projets": page_projets,
+    "Tâches": page_taches,
+    "Activités / Journal": page_activites,
+    "Documents": page_documents,
+    "Notifications": page_notifications,
+    "Changer mot de passe": page_mot_de_passe,
+    "Utilisateurs (admin)": page_admin_utilisateurs,
+}
+
+
+def render_sidebar() -> str:
+    with st.sidebar:
+        st.markdown(f"### {st.session_state.user_prenom} {st.session_state.user_nom}")
+        st.caption(f"{st.session_state.user_email} — **{st.session_state.user_role}**")
+        db = get_session()
+        try:
+            org_ids = svc.user_org_ids(db, current_uid())
+            if org_ids:
+                orgs = db.execute(
+                    text("SELECT nom FROM organisation WHERE id_organisation IN " +
+                         svc.sql_id_list(org_ids) + " ORDER BY nom")
+                ).fetchall()
+                st.caption("Organisations : " + ", ".join(o[0] for o in orgs))
+            else:
+                st.caption("Organisations : aucune")
+            notifications = db.execute(
+                text(
+                    "SELECT COUNT(*) FROM notification WHERE id_utilisateur=:uid AND statut_lecture='NON_LU'"
+                ),
+                {"uid": current_uid()},
+            ).scalar() or 0
+        except Exception:
+            notifications = 0
+        finally:
+            db.close()
+        if notifications:
+            st.caption(f"🔔 {int(notifications)} notification(s) non lue(s)")
+        menu = [
+            "Tableau de bord", "Équipes", "Projets", "Tâches",
+            "Activités / Journal", "Documents", "Notifications", "Changer mot de passe",
+        ]
+        if is_admin():
+            menu.insert(1, "Organisations")
+            menu.append("Utilisateurs (admin)")
+        page = st.radio("Menu", menu, label_visibility="collapsed")
+        st.divider()
+        if st.button("Déconnexion", width="stretch"):
+            logout()
+        st.caption("BD1 — M1 IA & Data Science — DIT")
+    return page
+
+
+def main() -> None:
     init_session_state()
     if st.session_state.user_id is None:
         login_view()
         return
-
-    with st.sidebar:
-        st.markdown(f"**{st.session_state.user_prenom} {st.session_state.user_nom}**")
-        st.caption(st.session_state.user_role)
-        page = st.radio(
-            "Menu",
-            [
-                "Tableau de bord",
-                "Organisations",
-                "Équipes",
-                "Projets",
-                "Tâches",
-                "Activités / Journal",
-                "Documents",
-                "Notifications",
-                "Changer mot de passe",
-                "Utilisateurs (admin)",
-            ],
-            label_visibility="collapsed",
-        )
-        st.divider()
-        if st.button("Déconnexion", use_container_width=True):
-            for k in ["user_id", "user_nom", "user_prenom", "user_role", "user_email"]:
-                st.session_state[k] = None if k == "user_id" else ""
-            st.rerun()
-
-    if page == "Tableau de bord":
-        page_dashboard()
-    elif page == "Organisations":
-        page_organisations()
-    elif page == "Équipes":
-        page_equipes()
-    elif page == "Projets":
-        page_projets()
-    elif page == "Tâches":
-        page_taches()
-    elif page == "Activités / Journal":
-        page_activites()
-    elif page == "Documents":
-        page_documents()
-    elif page == "Notifications":
-        page_notifications()
-    elif page == "Changer mot de passe":
-        page_mot_de_passe()
-    elif page == "Utilisateurs (admin)":
-        page_admin_utilisateurs()
+    page = render_sidebar()
+    handler = PAGES.get(page)
+    if handler:
+        handler()
 
 
 if __name__ == "__main__":
