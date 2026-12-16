@@ -2888,7 +2888,8 @@ def page_rapports() -> None:
     st.markdown('<div class="card"><div class="card-title">Tâches en retard (top 50)</div>', unsafe_allow_html=True)
     if rows_overdue:
         st.dataframe([{"ID":r[0],"Titre":r[1],"Échéance":str(r[2]),"Statut":r[3]} for r in rows_overdue], width='stretch', hide_index=True)
-    else: st.success("Aucune tâche en retard.")
+    else:
+        st.info("Aucune tâche en retard dans votre périmètre.")
     st.markdown('</div>', unsafe_allow_html=True)
 
 
