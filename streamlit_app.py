@@ -18,6 +18,9 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
@@ -555,58 +558,164 @@ def page_dashboard() -> None:
     finally:
         db.close()
 
+    # KPI supplémentaires + données graphiques (réelles, périmètre utilisateur)
+    n_done_tasks = 0
+    n_inprogress_tasks = 0
+    n_overdue_projects = 0
+    n_members = 0
+    status_rows, task_status_rows, org_project_rows, activity_rows, workload_rows, progress_rows = [], [], [], [], [], []
+    try:
+        db2 = get_session()
+        try:
+            if tids:
+                n_done_tasks = int(db2.execute(text("SELECT COUNT(*) FROM tache WHERE id_tache IN " + svc.sql_id_list(tids) + " AND statut='TERMINE'")).scalar() or 0)
+                n_inprogress_tasks = int(db2.execute(text("SELECT COUNT(*) FROM tache WHERE id_tache IN " + svc.sql_id_list(tids) + " AND statut='EN_COURS'")).scalar() or 0)
+                task_status_rows = db2.execute(text("SELECT statut, COUNT(*) FROM tache WHERE id_tache IN " + svc.sql_id_list(tids) + " GROUP BY statut")).fetchall()
+                workload_rows = db2.execute(text(
+                    "SELECT CONCAT(u.prenom,' ',u.nom) label, COUNT(*) n "
+                    "FROM tache t JOIN tache_assignee ta ON ta.id_tache=t.id_tache "
+                    "JOIN utilisateur u ON u.id_utilisateur=ta.id_utilisateur "
+                    "WHERE t.id_tache IN " + svc.sql_id_list(tids) + " AND t.statut!='TERMINE' "
+                    "GROUP BY u.id_utilisateur, u.prenom, u.nom ORDER BY n DESC LIMIT 8"
+                )).fetchall()
+                progress_rows = db2.execute(text(
+                    "SELECT p.titre, ROUND(AVG(t.avancement),1) av, COUNT(t.id_tache) nt "
+                    "FROM projet p JOIN tache t ON t.id_projet=p.id_projet "
+                    "WHERE p.id_projet IN " + svc.sql_id_list(pids) + " GROUP BY p.id_projet, p.titre "
+                    "ORDER BY av DESC LIMIT 8"
+                )).fetchall() if pids else []
+            if pids:
+                status_rows = db2.execute(text("SELECT statut, COUNT(*) FROM projet WHERE id_projet IN " + svc.sql_id_list(pids) + " GROUP BY statut")).fetchall()
+                n_overdue_projects = int(db2.execute(text("SELECT COUNT(*) FROM projet WHERE id_projet IN " + svc.sql_id_list(pids) + " AND statut!='TERMINE' AND statut!='ANNULE' AND date_fin_prevue < CURRENT_DATE")).scalar() or 0)
+                org_project_rows = db2.execute(text(
+                    "SELECT o.nom, COUNT(*) n FROM projet p JOIN equipe e ON e.id_equipe=p.id_equipe "
+                    "JOIN organisation o ON o.id_organisation=e.id_organisation "
+                    "WHERE p.id_projet IN " + svc.sql_id_list(pids) + " GROUP BY o.id_organisation, o.nom ORDER BY n DESC"
+                )).fetchall()
+                activity_rows = db2.execute(text(
+                    "SELECT DATE(a.date_heure) d, COUNT(*) n FROM activite a JOIN tache t ON t.id_tache=a.id_tache "
+                    "WHERE t.id_projet IN " + svc.sql_id_list(pids) + " AND a.date_heure >= :since "
+                    "GROUP BY DATE(a.date_heure) ORDER BY d"
+                ), {"since": datetime.now(timezone.utc) - timedelta(days=30)}).fetchall()
+            org_ids = user_org_ids(db2)
+            if org_ids:
+                n_members = int(db2.execute(text(
+                    "SELECT COUNT(DISTINCT em.id_utilisateur) FROM equipe_membre em "
+                    "JOIN equipe e ON e.id_equipe=em.id_equipe WHERE e.id_organisation IN " + svc.sql_id_list(org_ids)
+                )).scalar() or 0)
+        finally:
+            db2.close()
+    except Exception:
+        pass
+    rate = int(round((n_done_tasks / n_tasks) * 100)) if n_tasks else 0
+
     st.markdown(
         '<div class="kpi-grid">'
-        + kpi_card("Mes organisations", str(n_orgs), "organisations rattachées")
         + kpi_card("Projets visibles", str(n_projects), "périmètre de vos organisations")
-        + kpi_card("Tâches visibles", str(n_tasks), "tâches dans votre périmètre")
-        + kpi_card("Mes tâches à faire", str(mine), "assignées, non terminées")
-        + kpi_card("Notifications non lues", str(int(n_notifs)), "à traiter")
+        + kpi_card("Projets actifs", str(sum(int(r[1]) for r in status_rows if r[0] == 'EN_COURS')), "en cours d'exécution")
+        + kpi_card("Projets terminés", str(sum(int(r[1]) for r in status_rows if r[0] == 'TERMINE')), "clôturés")
+        + kpi_card("Projets en retard", str(n_overdue_projects), "échéance dépassée")
+        + kpi_card("Tâches visibles", str(n_tasks), "dans votre périmètre")
+        + kpi_card("Tâches terminées", str(n_done_tasks), f"taux global {rate}%")
+        + kpi_card("Tâches en cours", str(n_inprogress_tasks), "en traitement")
+        + kpi_card("Tâches en retard", str(n_late), "hors tâches terminées")
+        + kpi_card("Membres actifs", str(n_members), "membres de vos équipes")
+        + kpi_card("Organisations", str(n_orgs), "rattachées à votre compte")
         + '</div>',
         unsafe_allow_html=True,
     )
-    st.caption(f"Tâches en retard dans mon périmètre : **{n_late}**")
 
-    st.subheader("Projets récents")
-    if recent:
-        st.dataframe(
-            [
-                {
-                    "ID": r[0],
-                    "Titre": r[1],
-                    "Statut": r[2],
-                    "Priorité": r[3],
-                    "Fin prévue": str(r[4]),
-                    "Équipe": r[5],
-                    "Organisation": r[6],
-                }
-                for r in recent
-            ],
-            width="stretch",
-            hide_index=True,
-        )
-    else:
-        st.info("Aucun projet visible pour votre compte.")
+    # Graphiques (données réelles)
+    st.markdown('<div class="section-gap"></div>', unsafe_allow_html=True)
+    chart_colors = ["#0A2540", "#00B4D8", "#22C55E", "#F59E0B", "#EF4444", "#6366F1", "#8B5CF6"]
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown('<div class="card"><div class="card-title">Répartition des projets par statut</div>', unsafe_allow_html=True)
+        if status_rows:
+            df = pd.DataFrame([{"Statut": r[0], "Nombre": int(r[1])} for r in status_rows])
+            fig = px.pie(df, names="Statut", values="Nombre", hole=0.55, color_discrete_sequence=chart_colors)
+            fig.update_layout(margin=dict(t=10,b=10,l=10,r=10), height=300, legend_title_text="")
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("Aucun projet dans votre périmètre.")
+        st.markdown('</div>', unsafe_allow_html=True)
+    with c2:
+        st.markdown('<div class="card"><div class="card-title">Répartition des tâches par statut</div>', unsafe_allow_html=True)
+        if task_status_rows:
+            df = pd.DataFrame([{"Statut": r[0], "Nombre": int(r[1])} for r in task_status_rows])
+            fig = px.bar(df, x="Statut", y="Nombre", color="Statut", color_discrete_sequence=chart_colors, text="Nombre")
+            fig.update_layout(margin=dict(t=10,b=10,l=10,r=10), height=300, showlegend=False)
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("Aucune tâche visible.")
+        st.markdown('</div>', unsafe_allow_html=True)
 
-    st.subheader("Mes tâches en cours")
-    if assigned:
-        st.dataframe(
-            [
-                {
-                    "ID": r[0],
-                    "Tâche": r[1],
-                    "Statut": r[2],
-                    "Avancement %": as_float(r[3]),
-                    "Fin prévue": str(r[4]),
-                    "Projet": r[5],
-                }
-                for r in assigned
-            ],
-            width="stretch",
-            hide_index=True,
-        )
-    else:
-        st.info("Aucune tâche assignée en cours.")
+    c3, c4 = st.columns(2)
+    with c3:
+        st.markdown('<div class="card"><div class="card-title">Avancement moyen par projet (%)</div>', unsafe_allow_html=True)
+        if progress_rows:
+            df = pd.DataFrame([{"Projet": str(r[0])[:28], "Avancement %": float(r[1] or 0), "Tâches": int(r[2])} for r in progress_rows])
+            fig = px.bar(df, x="Avancement %", y="Projet", orientation="h", text="Avancement %", color="Avancement %",
+                         color_continuous_scale=["#EF4444","#F59E0B","#22C55E"], range_x=[0,100])
+            fig.update_layout(margin=dict(t=10,b=10,l=10,r=10), height=320, coloraxis_showscale=False)
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("Aucune donnée d'avancement disponible.")
+        st.markdown('</div>', unsafe_allow_html=True)
+    with c4:
+        st.markdown('<div class="card"><div class="card-title">Activité des 30 derniers jours</div>', unsafe_allow_html=True)
+        if activity_rows:
+            df = pd.DataFrame([{"Date": pd.to_datetime(r[0]), "Activités": int(r[1])} for r in activity_rows])
+            fig = px.area(df, x="Date", y="Activités", markers=True, color_discrete_sequence=["#00B4D8"])
+            fig.update_layout(margin=dict(t=10,b=10,l=10,r=10), height=320)
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("Aucune activité enregistrée sur les 30 derniers jours.")
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    c5, c6 = st.columns(2)
+    with c5:
+        st.markdown('<div class="card"><div class="card-title">Charge par membre (tâches non terminées)</div>', unsafe_allow_html=True)
+        if workload_rows:
+            df = pd.DataFrame([{"Membre": str(r[0]), "Tâches": int(r[1])} for r in workload_rows])
+            fig = px.bar(df, x="Membre", y="Tâches", color_discrete_sequence=["#0A2540"], text="Tâches")
+            fig.update_layout(margin=dict(t=10,b=10,l=10,r=10), height=300)
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("Aucune affectation active.")
+        st.markdown('</div>', unsafe_allow_html=True)
+    with c6:
+        st.markdown('<div class="card"><div class="card-title">Projets par organisation</div>', unsafe_allow_html=True)
+        if org_project_rows:
+            df = pd.DataFrame([{"Organisation": str(r[0]), "Projets": int(r[1])} for r in org_project_rows])
+            fig = px.pie(df, names="Organisation", values="Projets", hole=0.45, color_discrete_sequence=chart_colors)
+            fig.update_layout(margin=dict(t=10,b=10,l=10,r=10), height=300, legend_title_text="")
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("Aucune donnée organisation/projet.")
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    left, right = st.columns(2)
+    with left:
+        st.markdown('<div class="card"><div class="card-title">Projets récents</div><div class="card-sub">Derniers projets de votre périmètre</div>', unsafe_allow_html=True)
+        if recent:
+            st.dataframe(
+                [{"ID": r[0], "Titre": r[1], "Statut": r[2], "Priorité": r[3], "Fin prévue": str(r[4]), "Équipe": r[5], "Organisation": r[6]} for r in recent],
+                width="stretch", hide_index=True,
+            )
+        else:
+            st.info("Aucun projet visible pour votre compte.")
+        st.markdown('</div>', unsafe_allow_html=True)
+    with right:
+        st.markdown('<div class="card"><div class="card-title">Mes tâches en cours</div><div class="card-sub">Tâches assignées à votre compte</div>', unsafe_allow_html=True)
+        if assigned:
+            st.dataframe(
+                [{"ID": r[0], "Tâche": r[1], "Statut": r[2], "Avancement %": as_float(r[3]), "Fin prévue": str(r[4]), "Projet": r[5]} for r in assigned],
+                width="stretch", hide_index=True,
+            )
+        else:
+            st.info("Aucune tâche assignée en cours.")
+        st.markdown('</div>', unsafe_allow_html=True)
 
 
 # ---------------------------------------------------------------------------
@@ -2683,7 +2792,7 @@ def render_sidebar() -> str:
                 ).fetchall()
                 st.caption("Organisations : " + ", ".join(o[0] for o in orgs))
             else:
-                st.caption("Organisations : aucune")
+                st.caption("Organisations : " + ("toutes (accès administrateur)" if is_admin() else "aucune"))
             notifications = db.execute(
                 text(
                     "SELECT COUNT(*) FROM notification WHERE id_utilisateur=:uid AND statut_lecture='NON_LU'"
