@@ -2779,18 +2779,133 @@ def page_audit() -> None:
 # ---------------------------------------------------------------------------
 # Navigation
 # ---------------------------------------------------------------------------
+def page_recherche() -> None:
+    page_header("Recherche globale", "Recherchez projets, tâches, documents et membres dans votre périmètre autorisé.")
+    q = st.text_input("Mot-clé", placeholder="Titre, nom, email...", key="global_search")
+    if not q or len(q.strip()) < 2:
+        st.info("Saisissez au moins 2 caractères.")
+        return
+    like = f"%{q.strip().lower()}%"
+    db = get_session()
+    try:
+        pids = visible_project_ids(db)
+        tids = visible_task_ids(db)
+        org_ids = svc.user_org_ids(db, current_uid()) if not is_admin() else [int(r[0]) for r in db.execute(text("SELECT id_organisation FROM organisation")).fetchall()]
+        projects = db.execute(text("SELECT id_projet, titre, statut, priorite FROM projet WHERE id_projet IN " + svc.sql_id_list(pids) + " AND LOWER(titre) LIKE :q ORDER BY id_projet DESC LIMIT 20"), {"q": like}).fetchall() if pids else []
+        tasks = db.execute(text("SELECT t.id_tache, t.titre, t.statut, p.titre FROM tache t JOIN projet p ON p.id_projet=t.id_projet WHERE t.id_tache IN " + svc.sql_id_list(tids) + " AND LOWER(t.titre) LIKE :q ORDER BY t.id_tache DESC LIMIT 20"), {"q": like}).fetchall() if tids else []
+        docs = db.execute(text(
+            "SELECT d.id_document, d.nom_original, d.date_depot FROM document d "
+            "WHERE (d.id_projet IN " + svc.sql_id_list(pids) + " OR d.id_tache IN " + svc.sql_id_list(tids) + ") "
+            "AND LOWER(d.nom_original) LIKE :q ORDER BY d.id_document DESC LIMIT 20"
+        ), {"q": like}).fetchall() if (pids or tids) else []
+        users = []
+        if org_ids:
+            users = db.execute(text(
+                "SELECT DISTINCT u.id_utilisateur, u.prenom, u.nom, u.email, u.role FROM utilisateur u "
+                "JOIN equipe_membre em ON em.id_utilisateur=u.id_utilisateur JOIN equipe e ON e.id_equipe=em.id_equipe "
+                "WHERE e.id_organisation IN " + svc.sql_id_list(org_ids) + " AND (LOWER(u.nom) LIKE :q OR LOWER(u.prenom) LIKE :q OR LOWER(u.email) LIKE :q) LIMIT 20"
+            ), {"q": like}).fetchall()
+    except Exception as ex:
+        show_error("Recherche impossible.", ex); return
+    finally:
+        db.close()
+    c1,c2 = st.columns(2)
+    with c1:
+        st.markdown('<div class="card"><div class="card-title">Projets</div>', unsafe_allow_html=True)
+        if projects:
+            st.dataframe([{"ID":r[0],"Titre":r[1],"Statut":r[2],"Priorité":r[3]} for r in projects], width="stretch", hide_index=True)
+        else: st.caption("Aucun projet correspondant.")
+        st.markdown('</div>', unsafe_allow_html=True)
+        st.markdown('<div class="card"><div class="card-title">Documents</div>', unsafe_allow_html=True)
+        if docs:
+            st.dataframe([{"ID":r[0],"Nom":r[1],"Date":str(r[2])} for r in docs], width="stretch", hide_index=True)
+        else: st.caption("Aucun document correspondant.")
+        st.markdown('</div>', unsafe_allow_html=True)
+    with c2:
+        st.markdown('<div class="card"><div class="card-title">Tâches</div>', unsafe_allow_html=True)
+        if tasks:
+            st.dataframe([{"ID":r[0],"Titre":r[1],"Statut":r[2],"Projet":r[3]} for r in tasks], width="stretch", hide_index=True)
+        else: st.caption("Aucune tâche correspondante.")
+        st.markdown('</div>', unsafe_allow_html=True)
+        st.markdown('<div class="card"><div class="card-title">Membres</div>', unsafe_allow_html=True)
+        if users:
+            st.dataframe([{"ID":r[0],"Nom":f"{r[1]} {r[2]}","Email":r[3],"Rôle":r[4]} for r in users], width="stretch", hide_index=True)
+        else: st.caption("Aucun membre correspondant.")
+        st.markdown('</div>', unsafe_allow_html=True)
+
+
+def page_rapports() -> None:
+    page_header("Rapports & analytique", "Indicateurs calculés sur les données réelles de votre périmètre.")
+    db = get_session()
+    try:
+        pids = visible_project_ids(db)
+        tids = visible_task_ids(db)
+        if not pids and not tids:
+            st.info("Aucune donnée disponible dans votre périmètre."); return
+        rows_proj = db.execute(text("SELECT statut, priorite, COUNT(*) FROM projet WHERE id_projet IN " + svc.sql_id_list(pids) + " GROUP BY statut, priorite")).fetchall() if pids else []
+        rows_task = db.execute(text("SELECT statut, COUNT(*) FROM tache WHERE id_tache IN " + svc.sql_id_list(tids) + " GROUP BY statut")).fetchall() if tids else []
+        rows_overdue = db.execute(text("SELECT id_tache,titre,date_fin_prevue,statut FROM tache WHERE id_tache IN " + svc.sql_id_list(tids) + " AND statut!='TERMINE' AND date_fin_prevue < CURRENT_DATE ORDER BY date_fin_prevue LIMIT 50")).fetchall() if tids else []
+        rows_team = db.execute(text(
+            "SELECT e.nom_equipe, COUNT(DISTINCT p.id_projet) projets, COUNT(DISTINCT t.id_tache) taches "
+            "FROM equipe e LEFT JOIN projet p ON p.id_equipe=e.id_equipe AND p.id_projet IN " + svc.sql_id_list(pids) +
+            " LEFT JOIN tache t ON t.id_projet=p.id_projet " + ("AND t.id_tache IN " + svc.sql_id_list(tids) if tids else "AND 1=0") +
+            " WHERE e.id_organisation IN " + svc.sql_id_list(svc.user_org_ids(db, current_uid()) or [-1]) +
+            " GROUP BY e.id_equipe,e.nom_equipe ORDER BY projets DESC LIMIT 20"
+        )).fetchall() if pids else []
+    except Exception as ex:
+        show_error("Lecture des rapports impossible.", ex); return
+    finally:
+        db.close()
+    c1,c2,c3 = st.columns(3)
+    c1.metric("Projets (périmètre)", len(pids))
+    c2.metric("Tâches (périmètre)", len(tids))
+    c3.metric("Tâches en retard", len(rows_overdue))
+    a,b = st.columns(2)
+    with a:
+        st.markdown('<div class="card"><div class="card-title">Tâches par statut</div>', unsafe_allow_html=True)
+        if rows_task:
+            df=pd.DataFrame([{"Statut":r[0],"Nombre":int(r[1])} for r in rows_task])
+            fig=px.bar(df,x="Statut",y="Nombre",color="Statut",color_discrete_sequence=["#0A2540","#00B4D8","#22C55E","#F59E0B","#EF4444"])
+            fig.update_layout(margin=dict(t=10,b=10,l=10,r=10),height=300,showlegend=False)
+            st.plotly_chart(fig, width='stretch')
+        else: st.info("Aucune donnée.")
+        st.markdown('</div>', unsafe_allow_html=True)
+    with b:
+        st.markdown('<div class="card"><div class="card-title">Projets par statut/priorité</div>', unsafe_allow_html=True)
+        if rows_proj:
+            df=pd.DataFrame([{"Statut":r[0],"Priorité":r[1],"Nombre":int(r[2])} for r in rows_proj])
+            fig=px.bar(df,x="Statut",y="Nombre",color="Priorité",barmode="group",color_discrete_sequence=["#EF4444","#F59E0B","#22C55E"])
+            fig.update_layout(margin=dict(t=10,b=10,l=10,r=10),height=300)
+            st.plotly_chart(fig, width='stretch')
+        else: st.info("Aucune donnée.")
+        st.markdown('</div>', unsafe_allow_html=True)
+    st.markdown('<div class="card"><div class="card-title">Charge par équipe</div>', unsafe_allow_html=True)
+    if rows_team:
+        df=pd.DataFrame([{"Équipe":r[0],"Projets":int(r[1] or 0),"Tâches":int(r[2] or 0)} for r in rows_team])
+        st.dataframe(df, width='stretch', hide_index=True)
+    else: st.info("Aucune donnée.")
+    st.markdown('</div>', unsafe_allow_html=True)
+    st.markdown('<div class="card"><div class="card-title">Tâches en retard (top 50)</div>', unsafe_allow_html=True)
+    if rows_overdue:
+        st.dataframe([{"ID":r[0],"Titre":r[1],"Échéance":str(r[2]),"Statut":r[3]} for r in rows_overdue], width='stretch', hide_index=True)
+    else: st.success("Aucune tâche en retard.")
+    st.markdown('</div>', unsafe_allow_html=True)
+
+
 PAGES = {
     "Tableau de bord": page_dashboard,
-    "Organisations": page_organisations,
-    "Équipes": page_equipes,
     "Projets": page_projets,
     "Tâches": page_taches,
-    "Activités / Journal": page_activites,
+    "Équipes": page_equipes,
     "Documents": page_documents,
+    "Activités / Journal": page_activites,
     "Notifications": page_notifications,
-    "Changer mot de passe": page_mot_de_passe,
+    "Recherche": page_recherche,
+    "Rapports": page_rapports,
+    "Organisations": page_organisations,
     "Utilisateurs (admin)": page_admin_utilisateurs,
     "Journal d'audit": page_audit,
+    "Changer mot de passe": page_mot_de_passe,
 }
 
 
@@ -2819,7 +2934,7 @@ def render_sidebar() -> str:
         finally:
             db.close()
         st.caption(f"Espace : {orgs_label}")
-        menu = ["Tableau de bord", "Projets", "Tâches", "Équipes", "Documents", "Activités / Journal", "Notifications"]
+        menu = ["Tableau de bord", "Projets", "Tâches", "Équipes", "Documents", "Activités / Journal", "Notifications", "Recherche", "Rapports"]
         if is_admin():
             menu += ["Organisations", "Utilisateurs (admin)", "Journal d'audit"]
         menu += ["Changer mot de passe"]
