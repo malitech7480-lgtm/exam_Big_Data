@@ -485,12 +485,13 @@ def login_view() -> None:
 
 
 def logout() -> None:
-    if st.session_state.get("user_id") is not None:
+    uid = st.session_state.get("user_id")
+    if uid is not None:
         db = get_session()
         try:
             audit_event(
                 db, "LOGOUT", "AUTH", entity_type="utilisateur",
-                entity_id=int(st.session_state.user_id),
+                entity_id=int(uid),
                 description="Déconnexion de l'utilisateur.",
             )
             db.commit()
@@ -499,14 +500,11 @@ def logout() -> None:
             logger.exception("Audit de déconnexion impossible.")
         finally:
             db.close()
-    for key in ("user_nom", "user_prenom", "user_email", "user_role", "session_token"):
-        st.session_state[key] = ""
-    st.session_state.user_id = None
-    st.session_state.login_time = 0.0
-    st.session_state.login_attempts = 0
-    st.session_state.login_locked_until = 0.0
-    st.session_state["audit_view_logged"] = False
-    st.session_state["audit_page"] = 1
+    # purge session-scoped state to prevent cross-user leakage
+    for key in list(st.session_state.keys()):
+        if key not in {"login_attempts", "login_locked_until"}:
+            del st.session_state[key]
+    init_session_state()
     st.rerun()
 
 
@@ -2944,7 +2942,7 @@ def render_sidebar() -> str:
         st.markdown("<hr>", unsafe_allow_html=True)
         st.caption(f"Version : {APP_BUILD_VERSION}")
         if st.button("Déconnexion", width='stretch'):
-            logout_user()
+            logout()
     return page
 
 
