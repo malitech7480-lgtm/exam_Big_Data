@@ -128,7 +128,7 @@ def test_mysql_document_blob_roundtrip(mysql_seed):
     try:
         payload = b"Document MySQL LONGBLOB \x00\x01\x02"
         doc_id = svc.create_document(
-            db, mysql_seed["member"], "mysql_test.bin", "application/octet-stream",
+            db, mysql_seed["member"], "mysql_test.txt", "text/plain",
             payload, task_id=mysql_seed["task_a"],
         )
         db.commit()

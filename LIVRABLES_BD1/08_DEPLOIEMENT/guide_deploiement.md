@@ -9,7 +9,8 @@ documents (stockés dans `document_blob`).
 - Base MySQL accessible depuis l’hébergeur (FreeDB `freedb_qBrrljLI` ou base dédiée équivalente).
 - `SECRET_KEY` fort et `DATABASE_URL` complet (`mysql+pymysql://...`).
 - Schéma appliqué : `LIVRABLES_BD1/06_SQL/schema_mysql.sql` sur une base vide, ou
-  `migration_document_blob.sql` sur une base existante.
+  `migration_document_blob.sql` puis `migration_audit_log.sql` (ou
+  `python scripts/migrate_audit_log.py`) sur une base existante.
 
 ## Option A — Streamlit Community Cloud
 1. Se connecter à Streamlit Community Cloud avec le compte GitHub.
@@ -59,7 +60,9 @@ Cette URL est **temporaire** et ne remplace pas un déploiement permanent.
 - Changement de mot de passe.
 - Absence de secrets dans les logs et le dépôt.
 
-## État actuel
+## État actuel (2026-12-16)
 Les configurations sont prêtes (`Dockerfile`, `render.yaml`, `Procfile`, `.streamlit/config.toml`),
-mais **aucune URL publique n’a été validée** : l’environnement d’exécution n’avait pas d’accès
-authentifié à un compte d’hébergement. Cette étape reste à effectuer depuis un compte autorisé.
+et la migration audit a été appliquée sur `freedb_qBrrljLI` (14 tables, chaîne d'audit valide).
+L'URL publique existante redirige (`303`) vers l'authentification viewer de Streamlit Cloud ;
+**la validation publique reste à effectuer depuis un compte autorisé**. Voir
+`PROJECT_EXECUTION_STATUS.md`.

@@ -8,9 +8,14 @@ afin de rester persistant sur un hébergement à disque éphémère.
 """
 from __future__ import annotations
 
+import csv
+import html
+import io
+import logging
 import os
 import time
-from datetime import date, datetime
+import uuid
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import streamlit as st
@@ -19,6 +24,9 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
 import services as svc
+
+logger = logging.getLogger("bd1.app")
+RUN_REQUEST_ID = uuid.uuid4().hex[:32]
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
@@ -85,8 +93,11 @@ div[data-testid="stAlert"]{border-radius:12px;}
 
 
 def kpi_card(label:str, value:str, hint:str="") -> str:
-    h = f'<div class="hint">{hint}</div>' if hint else ""
-    return f'<div class="kpi"><div class="label">{label}</div><div class="value">{value}</div>{h}</div>'
+    h = f'<div class="hint">{html.escape(str(hint))}</div>' if hint else ""
+    return (
+        f'<div class="kpi"><div class="label">{html.escape(str(label))}</div>'
+        f'<div class="value">{html.escape(str(value))}</div>{h}</div>'
+    )
 
 
 def badge_html(text:str) -> str:
@@ -96,19 +107,19 @@ def badge_html(text:str) -> str:
     elif t in {"EN_COURS","CHEF_PROJET"}: cls="badge-info"
     elif t in {"EN_PLANIFICATION","A_FAIRE","NON_LU","MEMBRE","EN_ATTENTE","OUVERT"}: cls="badge-warn"
     elif t in {"BLOQUE","EN_PAUSE","INACTIF","SUSPENDU","ANNULE"}: cls="badge-danger"
-    safe = str(text or "")
+    safe = html.escape(str(text or ""))
     return f'<span class="badge {cls}">{safe}</span>'
 
 
 def page_header(title: str, caption: str = "") -> None:
     st.title(title)
     if caption:
-        st.markdown(f'<div class="page-sub">{caption}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="page-sub">{html.escape(str(caption))}</div>', unsafe_allow_html=True)
 
 
 def empty_state(message: str, hint: str = "") -> None:
-    h = f"<small>{hint}</small>" if hint else ""
-    st.markdown(f'<div class="empty">{message}{h}</div>', unsafe_allow_html=True)
+    h = f"<small>{html.escape(str(hint))}</small>" if hint else ""
+    st.markdown(f'<div class="empty">{html.escape(str(message))}{h}</div>', unsafe_allow_html=True)
 
 
 
@@ -142,6 +153,19 @@ def get_upload_folder() -> Path:
     return path
 
 
+@st.cache_resource
+def ensure_audit_schema(database_url: str) -> bool:
+    db = sessionmaker(bind=get_engine(database_url))()
+    try:
+        svc.ensure_audit_tables(db)
+        return True
+    except Exception:
+        logger.exception("Migration des tables d'audit impossible.")
+        return False
+    finally:
+        db.close()
+
+
 def init_session_state() -> None:
     defaults = {
         "user_id": None,
@@ -149,6 +173,8 @@ def init_session_state() -> None:
         "user_prenom": "",
         "user_role": "",
         "user_email": "",
+        "login_time": 0.0,
+        "session_token": "",
         "login_attempts": 0,
         "login_locked_until": 0.0,
     }
@@ -215,7 +241,60 @@ def as_float(value, default: float = 0.0) -> float:
 
 
 def show_error(context: str, ex: Exception) -> None:
-    st.error(f"{context} Détail : {type(ex).__name__}: {str(ex)[:300]}")
+    logger.exception("%s (%s)", context, type(ex).__name__)
+    if os.environ.get("APP_DEBUG") == "1":
+        st.error(f"{context} Détail technique : {type(ex).__name__}.")
+    else:
+        st.error(f"{context} Veuillez réessayer ou contacter l'administrateur.")
+
+
+def _request_metadata() -> dict:
+    headers = {}
+    try:
+        ctx = getattr(st, "context", None)
+        if ctx is not None and getattr(ctx, "headers", None) is not None:
+            headers = dict(ctx.headers)
+    except Exception:
+        headers = {}
+    forwarded = str(headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+    ip_address = forwarded or str(headers.get("Remote-Addr") or "").strip() or None
+    return {
+        "ip_address": ip_address,
+        "user_agent": str(headers.get("User-Agent") or "").strip() or None,
+        "request_id": RUN_REQUEST_ID,
+        "session_id": st.session_state.get("session_token") or None,
+    }
+
+
+def audit_event(
+    db,
+    action: str,
+    category: str,
+    entity_type: str | None = None,
+    entity_id: int | None = None,
+    description: str | None = None,
+    old_values=None,
+    new_values=None,
+    status: str = "SUCCESS",
+    failure_reason: str | None = None,
+    user_id: int | None = None,
+    organization_id: int | None = None,
+) -> bool:
+    return svc.audit_event(
+        db,
+        action=action,
+        category=category,
+        user_id=user_id if user_id is not None else st.session_state.get("user_id"),
+        organization_id=organization_id,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        description=description,
+        old_values=old_values,
+        new_values=new_values,
+        status=status,
+        failure_reason=failure_reason,
+        **_request_metadata(),
+    )
 
 
 def task_stakeholders(db, task_id: int) -> set[int]:
@@ -283,37 +362,61 @@ def login_view() -> None:
             password = st.text_input("Mot de passe", type="password", autocomplete="current-password")
             submitted = st.form_submit_button("Se connecter", width="stretch")
         if submitted:
-            now = time.time()
-            if float(st.session_state.get("login_locked_until", 0) or 0) > now:
-                st.error("Trop de tentatives. Réessayez dans quelques minutes.")
-            else:
-                db = get_session()
-                try:
-                    row = svc.authenticate(db, email, password)
-                except Exception as ex:
-                    show_error("Connexion à la base impossible.", ex)
-                    st.stop()
-                finally:
-                    db.close()
-                if not row:
-                    attempts = int(st.session_state.get("login_attempts", 0)) + 1
-                    st.session_state.login_attempts = attempts
-                    if attempts >= 5:
-                        st.session_state.login_locked_until = now + 300
-                        st.session_state.login_attempts = 0
-                        st.error("Trop de tentatives. Connexion temporairement verrouillée 5 minutes.")
-                    else:
-                        st.error("Identifiants invalides ou compte désactivé.")
+            db = get_session()
+            try:
+                locked, remaining, _failures = svc.login_is_locked(db, email)
+                if locked:
+                    audit_event(
+                        db, "LOGIN_BLOCKED", "AUTH", entity_type="utilisateur",
+                        description="Tentative de connexion pendant le verrouillage temporaire.",
+                        status="DENIED", failure_reason="Trop de tentatives échouées",
+                        user_id=None,
+                    )
+                    db.commit()
+                    minutes = max(1, (int(remaining) + 59) // 60)
+                    st.error(f"Trop de tentatives. Réessayez dans {minutes} minute(s).")
                 else:
-                    st.session_state.user_id = int(row[0])
-                    st.session_state.user_nom = row[1]
-                    st.session_state.user_prenom = row[2]
-                    st.session_state.user_email = row[3]
-                    st.session_state.user_role = row[5]
-                    st.session_state.login_attempts = 0
-                    st.session_state.login_locked_until = 0.0
-                    st.success("Connexion réussie.")
-                    st.rerun()
+                    row = svc.authenticate(db, email, password)
+                    if not row:
+                        svc.record_login_attempt(db, email, False)
+                        existing = svc.get_user_by_email(db, email)
+                        existing_id = int(existing[0]) if existing else None
+                        audit_event(
+                            db, "LOGIN_FAILED", "AUTH", entity_type="utilisateur",
+                            entity_id=existing_id, user_id=existing_id,
+                            description="Échec de connexion (identifiants invalides ou compte désactivé).",
+                            status="FAILURE", failure_reason="Identifiants invalides ou compte désactivé",
+                        )
+                        db.commit()
+                        st.error("Identifiants invalides ou compte désactivé.")
+                    else:
+                        svc.record_login_attempt(db, email, True)
+                        svc.clear_login_attempts(db, email)
+                        org_ids = svc.user_org_ids(db, int(row[0]))
+                        audit_event(
+                            db, "LOGIN_SUCCESS", "AUTH", entity_type="utilisateur",
+                            entity_id=int(row[0]), user_id=int(row[0]),
+                            organization_id=org_ids[0] if org_ids else None,
+                            description="Connexion réussie.",
+                        )
+                        db.commit()
+                        st.session_state.user_id = int(row[0])
+                        st.session_state.user_nom = row[1]
+                        st.session_state.user_prenom = row[2]
+                        st.session_state.user_email = row[3]
+                        st.session_state.user_role = row[5]
+                        st.session_state.login_time = time.time()
+                        st.session_state.session_token = uuid.uuid4().hex
+                        st.session_state.login_attempts = 0
+                        st.session_state.login_locked_until = 0.0
+                        st.success("Connexion réussie.")
+                        st.rerun()
+            except Exception as ex:
+                db.rollback()
+                show_error("Connexion à la base impossible.", ex)
+                st.stop()
+            finally:
+                db.close()
         st.divider()
         with st.expander("Créer un compte"):
             with st.form("signup_form"):
@@ -336,6 +439,11 @@ def login_view() -> None:
                         db = get_session()
                         try:
                             new_id = svc.create_user(db, s_nom, s_prenom, s_email, s_pwd)
+                            audit_event(
+                                db, "SIGNUP", "AUTH", entity_type="utilisateur",
+                                entity_id=int(new_id), user_id=int(new_id),
+                                description="Création de compte via le formulaire public.",
+                            )
                             db.commit()
                             st.success(f"Compte créé (ID {new_id}). Vous pouvez maintenant vous connecter avec votre email et votre mot de passe.")
                         except Exception as ex:
@@ -350,11 +458,28 @@ def login_view() -> None:
 
 
 def logout() -> None:
-    for key in ("user_nom", "user_prenom", "user_email", "user_role"):
+    if st.session_state.get("user_id") is not None:
+        db = get_session()
+        try:
+            audit_event(
+                db, "LOGOUT", "AUTH", entity_type="utilisateur",
+                entity_id=int(st.session_state.user_id),
+                description="Déconnexion de l'utilisateur.",
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.exception("Audit de déconnexion impossible.")
+        finally:
+            db.close()
+    for key in ("user_nom", "user_prenom", "user_email", "user_role", "session_token"):
         st.session_state[key] = ""
     st.session_state.user_id = None
+    st.session_state.login_time = 0.0
     st.session_state.login_attempts = 0
     st.session_state.login_locked_until = 0.0
+    st.session_state["audit_view_logged"] = False
+    st.session_state["audit_page"] = 1
     st.rerun()
 
 
@@ -366,7 +491,7 @@ def page_dashboard() -> None:
     st.title("Tableau de bord")
     st.markdown(
         f"""<div class="hero" style="margin-top:-8px;">
-            <p style="font-size:1.05rem;margin:0;">Bienvenue, {st.session_state.user_prenom} {st.session_state.user_nom} — vue d'ensemble de vos projets et activités.</p>
+            <p style="font-size:1.05rem;margin:0;">Bienvenue, {html.escape(str(st.session_state.user_prenom))} {html.escape(str(st.session_state.user_nom))} — vue d'ensemble de vos projets et activités.</p>
         </div>""",
         unsafe_allow_html=True,
     )
@@ -505,7 +630,7 @@ def page_organisations() -> None:
                 try:
                     if not nom.strip():
                         raise svc.ValidationError("Le nom est obligatoire.")
-                    db.execute(
+                    result = db.execute(
                         text(
                             "INSERT INTO organisation (nom, type_organisation, description, email, telephone) "
                             "VALUES (:nom, :type, :desc, :email, :tel)"
@@ -517,6 +642,11 @@ def page_organisations() -> None:
                             "email": (email or "").strip() or None,
                             "tel": (tel or "").strip() or None,
                         },
+                    )
+                    audit_event(
+                        db, "ORG_CREATED", "ORGANISATION", entity_type="organisation",
+                        entity_id=int(result.lastrowid), description=f"Création de l'organisation « {nom.strip()} ».",
+                        new_values={"nom": nom.strip(), "type_organisation": type_org},
                     )
                     db.commit()
                     st.success("Organisation créée.")
@@ -604,6 +734,14 @@ def page_organisations() -> None:
                         "id": int(org[0]),
                     },
                 )
+                audit_event(
+                    db, "ORG_UPDATED", "ORGANISATION", entity_type="organisation",
+                    entity_id=int(org[0]), organization_id=int(org[0]),
+                    description=f"Mise à jour de l'organisation « {nom.strip()} ».",
+                    old_values={"nom": org[1], "type_organisation": org[2], "email": org[4], "telephone": org[5]},
+                    new_values={"nom": nom.strip(), "type_organisation": type_org,
+                                "email": (email or "").strip() or None, "telephone": (tel or "").strip() or None},
+                )
                 db.commit()
                 st.success("Organisation mise à jour.")
                 st.rerun()
@@ -625,6 +763,12 @@ def page_organisations() -> None:
                 if count:
                     raise svc.ValidationError(f"Suppression refusée : {count} équipe(s) rattachée(s).")
                 db.execute(text("DELETE FROM organisation WHERE id_organisation=:id"), {"id": int(org[0])})
+                audit_event(
+                    db, "ORG_DELETED", "ORGANISATION", entity_type="organisation",
+                    entity_id=int(org[0]), organization_id=int(org[0]),
+                    description=f"Suppression de l'organisation « {org[1]} ».",
+                    old_values={"nom": org[1], "type_organisation": org[2]},
+                )
                 db.commit()
                 st.success("Organisation supprimée.")
                 st.rerun()
@@ -703,12 +847,18 @@ def page_equipes() -> None:
                             raise svc.ValidationError("Le nom est obligatoire.")
                         if not can_manage_org(db, int(org[0])):
                             raise svc.PermissionDenied("Vous ne pouvez pas créer d'équipe dans cette organisation.")
-                        db.execute(
+                        result = db.execute(
                             text(
                                 "INSERT INTO equipe (nom_equipe, description, id_organisation) "
                                 "VALUES (:nom, :desc, :org)"
                             ),
                             {"nom": nom.strip(), "desc": (desc or "").strip() or None, "org": int(org[0])},
+                        )
+                        audit_event(
+                            db, "TEAM_CREATED", "ORGANISATION", entity_type="equipe",
+                            entity_id=int(result.lastrowid), organization_id=int(org[0]),
+                            description=f"Création de l'équipe « {nom.strip()} ».",
+                            new_values={"nom_equipe": nom.strip(), "id_organisation": int(org[0])},
                         )
                         db.commit()
                         st.success("Équipe créée.")
@@ -813,6 +963,12 @@ def page_equipes() -> None:
                             text("INSERT INTO equipe_membre (id_equipe, id_utilisateur) VALUES (:eid, :uid)"),
                             {"eid": team_id, "uid": int(user_pick[0])},
                         )
+                        audit_event(
+                            db, "TEAM_MEMBER_ADDED", "ORGANISATION", entity_type="equipe",
+                            entity_id=team_id, organization_id=team_org,
+                            description=f"Ajout de l'utilisateur #{int(user_pick[0])} à l'équipe #{team_id}.",
+                            new_values={"id_utilisateur": int(user_pick[0])},
+                        )
                         db.commit()
                         st.success("Membre ajouté.")
                         st.rerun()
@@ -837,6 +993,12 @@ def page_equipes() -> None:
                         db.execute(
                             text("DELETE FROM equipe_membre WHERE id_equipe=:eid AND id_utilisateur=:uid"),
                             {"eid": team_id, "uid": int(to_remove[0])},
+                        )
+                        audit_event(
+                            db, "TEAM_MEMBER_REMOVED", "ORGANISATION", entity_type="equipe",
+                            entity_id=team_id, organization_id=team_org,
+                            description=f"Retrait de l'utilisateur #{int(to_remove[0])} de l'équipe #{team_id}.",
+                            old_values={"id_utilisateur": int(to_remove[0])},
                         )
                         db.commit()
                         st.success("Membre retiré.")
@@ -865,6 +1027,13 @@ def page_equipes() -> None:
                             text("UPDATE equipe SET nom_equipe=:nom, description=:desc WHERE id_equipe=:id"),
                             {"nom": new_name.strip(), "desc": (new_desc or "").strip() or None, "id": team_id},
                         )
+                        audit_event(
+                            db, "TEAM_UPDATED", "ORGANISATION", entity_type="equipe",
+                            entity_id=team_id, organization_id=team_org,
+                            description=f"Mise à jour de l'équipe « {new_name.strip()} ».",
+                            old_values={"nom_equipe": current_name, "description": current_desc},
+                            new_values={"nom_equipe": new_name.strip(), "description": (new_desc or "").strip() or None},
+                        )
                         db.commit()
                         st.success("Équipe mise à jour.")
                         st.rerun()
@@ -885,6 +1054,11 @@ def page_equipes() -> None:
                     if count:
                         raise svc.ValidationError(f"Suppression refusée : {count} projet(s) rattaché(s).")
                     db.execute(text("DELETE FROM equipe WHERE id_equipe=:id"), {"id": team_id})
+                    audit_event(
+                        db, "TEAM_DELETED", "ORGANISATION", entity_type="equipe",
+                        entity_id=team_id, organization_id=team_org,
+                        description=f"Suppression de l'équipe #{team_id}.",
+                    )
                     db.commit()
                     st.success("Équipe supprimée.")
                     st.rerun()
@@ -1009,7 +1183,7 @@ def page_projets() -> None:
                         svc.validate_date_range(d1, d2)
                         if not can_manage_team(db, int(eq[0])):
                             raise svc.PermissionDenied("Vous ne pouvez pas créer de projet dans cette équipe.")
-                        db.execute(
+                        result = db.execute(
                             text(
                                 "INSERT INTO projet (titre, description, budget_alloue, date_debut, "
                                 "date_fin_prevue, statut, priorite, id_equipe) "
@@ -1025,6 +1199,19 @@ def page_projets() -> None:
                                 "prio": priorite,
                                 "eq": int(eq[0]),
                             },
+                        )
+                        project_id = int(result.lastrowid)
+                        org_id = db.execute(
+                            text("SELECT id_organisation FROM equipe WHERE id_equipe=:id"),
+                            {"id": int(eq[0])},
+                        ).scalar()
+                        audit_event(
+                            db, "PROJECT_CREATED", "PROJET", entity_type="projet",
+                            entity_id=project_id,
+                            organization_id=int(org_id) if org_id is not None else None,
+                            description=f"Création du projet « {titre.strip()} ».",
+                            new_values={"titre": titre.strip(), "statut": statut, "priorite": priorite,
+                                        "id_equipe": int(eq[0])},
                         )
                         db.commit()
                         st.success("Projet créé.")
@@ -1088,6 +1275,15 @@ def page_projets() -> None:
                             "prio": priorite,
                             "id": int(project[0]),
                         },
+                    )
+                    audit_event(
+                        db, "PROJECT_UPDATED", "PROJET", entity_type="projet",
+                        entity_id=int(project[0]), organization_id=int(project[10]),
+                        description=f"Mise à jour du projet « {titre.strip()} ».",
+                        old_values={"titre": project[1], "statut": project[6], "priorite": project[7],
+                                    "budget_alloue": str(project[3]), "date_fin_prevue": str(project[5])},
+                        new_values={"titre": titre.strip(), "statut": statut, "priorite": priorite,
+                                    "budget_alloue": float(budget), "date_fin_prevue": str(d2)},
                     )
                     db.commit()
                     st.success("Projet mis à jour.")
@@ -1165,6 +1361,12 @@ def page_projets() -> None:
                             f"Vous avez été associé au projet « {project[1]} » ({role_pick}).",
                             "PROJET",
                         )
+                        audit_event(
+                            db, "PROJECT_PARTICIPANT_ADDED", "PROJET", entity_type="projet",
+                            entity_id=int(project[0]), organization_id=project_org,
+                            description=f"Ajout du participant #{int(user_pick[0])} au projet « {project[1]} » ({role_pick}).",
+                            new_values={"id_utilisateur": int(user_pick[0]), "role_projet": role_pick},
+                        )
                         db.commit()
                         st.success("Participant associé.")
                         st.rerun()
@@ -1189,6 +1391,12 @@ def page_projets() -> None:
                         db.execute(
                             text("DELETE FROM projet_utilisateur WHERE id_projet=:pid AND id_utilisateur=:uid"),
                             {"pid": int(project[0]), "uid": int(to_remove[0])},
+                        )
+                        audit_event(
+                            db, "PROJECT_PARTICIPANT_REMOVED", "PROJET", entity_type="projet",
+                            entity_id=int(project[0]), organization_id=project_org,
+                            description=f"Retrait du participant #{int(to_remove[0])} du projet « {project[1]} ».",
+                            old_values={"id_utilisateur": int(to_remove[0])},
                         )
                         db.commit()
                         st.success("Participant retiré.")
@@ -1216,6 +1424,12 @@ def page_projets() -> None:
                         if not is_admin():
                             raise svc.PermissionDenied("Seul un administrateur peut supprimer un projet.")
                         db.execute(text("DELETE FROM projet WHERE id_projet=:id"), {"id": int(project[0])})
+                        audit_event(
+                            db, "PROJECT_DELETED", "PROJET", entity_type="projet",
+                            entity_id=int(project[0]), organization_id=int(project[10]),
+                            description=f"Suppression du projet « {project[1]} ».",
+                            old_values={"titre": project[1], "statut": project[6]},
+                        )
                         db.commit()
                         st.success("Projet supprimé.")
                         st.rerun()
@@ -1377,6 +1591,13 @@ def page_taches() -> None:
                             "TACHE",
                             exclude_user_id=uid,
                         )
+                        audit_event(
+                            db, "TASK_CREATED", "TACHE", entity_type="tache",
+                            entity_id=task_id, organization_id=svc.project_org_id(db, int(proj[0])),
+                            description=f"Création de la tâche « {titre.strip()} » dans le projet « {proj[1]} ».",
+                            new_values={"titre": titre.strip(), "statut": statut, "priorite": priorite,
+                                        "avancement": av, "id_projet": int(proj[0])},
+                        )
                         db.commit()
                         st.success("Tâche créée.")
                         st.rerun()
@@ -1449,6 +1670,15 @@ def page_taches() -> None:
                             f"(statut {statut}, avancement {av} %).",
                             "TACHE", exclude_user_id=uid,
                         )
+                    audit_event(
+                        db, "TASK_UPDATED", "TACHE", entity_type="tache",
+                        entity_id=int(task[0]), organization_id=svc.project_org_id(db, int(task[8])),
+                        description=f"Mise à jour de la tâche « {titre.strip()} ».",
+                        old_values={"titre": task[1], "statut": task[6], "priorite": task[7],
+                                    "avancement": int(as_float(task[5])), "date_fin_prevue": str(task[4])},
+                        new_values={"titre": titre.strip(), "statut": statut, "priorite": priorite,
+                                    "avancement": av, "date_fin_prevue": str(d2)},
+                    )
                     db.commit()
                     st.success("Tâche mise à jour.")
                     st.rerun()
@@ -1466,6 +1696,12 @@ def page_taches() -> None:
                     if not can_manage_task(db, int(task[0])):
                         raise svc.PermissionDenied("Action non autorisée.")
                     db.execute(text("DELETE FROM tache WHERE id_tache=:id"), {"id": int(task[0])})
+                    audit_event(
+                        db, "TASK_DELETED", "TACHE", entity_type="tache",
+                        entity_id=int(task[0]), organization_id=svc.project_org_id(db, int(task[8])),
+                        description=f"Suppression de la tâche « {task[1]} ».",
+                        old_values={"titre": task[1], "statut": task[6], "id_projet": int(task[8])},
+                    )
                     db.commit()
                     st.success("Tâche supprimée.")
                     st.rerun()
@@ -1513,6 +1749,13 @@ def page_taches() -> None:
                         f"{st.session_state.user_prenom} {st.session_state.user_nom} "
                         f"(avancement {av2} %, statut {statut2}).",
                         "TACHE", exclude_user_id=uid,
+                    )
+                    audit_event(
+                        db, "TASK_UPDATED", "TACHE", entity_type="tache",
+                        entity_id=int(task2[0]), organization_id=svc.project_org_id(db, int(task2[8])),
+                        description=f"Mise à jour de l'avancement par un membre affecté : {av2} %, statut {statut2}.",
+                        old_values={"statut": task2[6], "avancement": int(as_float(task2[5]))},
+                        new_values={"statut": statut2, "avancement": int(av2)},
                     )
                     db.commit()
                     st.success("Avancement enregistré.")
@@ -1586,6 +1829,14 @@ def page_taches() -> None:
                                 "AFFECTATION",
                             )
                         if added or removed:
+                            audit_event(
+                                db, "TASK_ASSIGNED", "TACHE", entity_type="tache",
+                                entity_id=int(task3[0]),
+                                organization_id=svc.project_org_id(db, pid) if pid else None,
+                                description=f"Affectations de la tâche « {task3[1]} » modifiées : +{len(added)} / -{len(removed)}.",
+                                old_values={"assignes": sorted(current_assignees)},
+                                new_values={"assignes": sorted(new_ids), "ajoutes": sorted(added), "retires": sorted(removed)},
+                            )
                             svc.log_activity(
                                 db, int(task3[0]), uid, "REASSIGNATION",
                                 f"Affectations mises à jour : +{len(added)} / -{len(removed)}.",
@@ -1685,6 +1936,13 @@ def page_activites() -> None:
                     f"{st.session_state.user_nom} sur la tâche « {tid[1]} ».",
                     "COMMENTAIRE", exclude_user_id=current_uid(),
                 )
+                task_project = svc.task_project_id(db, int(tid[0]))
+                audit_event(
+                    db, "COMMENT_ADDED", "COLLABORATION", entity_type="tache",
+                    entity_id=int(tid[0]),
+                    organization_id=svc.project_org_id(db, task_project) if task_project else None,
+                    description=f"Commentaire ajouté sur la tâche « {tid[1]} ».",
+                )
                 db.commit()
                 st.success("Commentaire publié.")
                 st.rerun()
@@ -1772,6 +2030,15 @@ def page_documents() -> None:
                                 f"Nouveau document « {up.name} » sur la tâche « {label} ».",
                                 "DOCUMENT", exclude_user_id=uid,
                             )
+                    target_project = target_id if kind == "PROJET" else svc.task_project_id(db, target_id)
+                    audit_event(
+                        db, "DOCUMENT_UPLOADED", "DOCUMENT", entity_type="document",
+                        entity_id=int(doc_id),
+                        organization_id=svc.project_org_id(db, target_project) if target_project else None,
+                        description=f"Téléversement du document « {up.name} » ({len(data)} octets, {kind} #{target_id}).",
+                        new_values={"nom_fichier": up.name, "taille_octets": len(data),
+                                    "cible": kind, "id_cible": target_id},
+                    )
                     db.commit()
                     st.success(f"Document enregistré (ID {doc_id}).")
                     st.rerun()
@@ -1827,10 +2094,25 @@ def page_documents() -> None:
             if legacy.exists():
                 blob = legacy.read_bytes()
         if blob is not None:
-            col3.download_button(
+            if col3.download_button(
                 "Télécharger", data=blob, file_name=d[1], mime=d[2],
                 key=f"dl_doc_{d[0]}", width="stretch",
-            )
+            ):
+                db = get_session()
+                try:
+                    doc_project = int(d[7]) if d[7] else svc.task_project_id(db, int(d[8]))
+                    audit_event(
+                        db, "DOCUMENT_DOWNLOADED", "DOCUMENT", entity_type="document",
+                        entity_id=int(d[0]),
+                        organization_id=svc.project_org_id(db, doc_project) if doc_project else None,
+                        description=f"Téléchargement du document « {d[1]} ».",
+                    )
+                    db.commit()
+                except Exception:
+                    db.rollback()
+                    logger.exception("Audit du téléchargement impossible.")
+                finally:
+                    db.close()
         else:
             col3.caption("Fichier indisponible")
         doc_dict = {
@@ -1852,6 +2134,14 @@ def page_documents() -> None:
                 db = get_session()
                 try:
                     svc.delete_document(db, int(d[0]))
+                    doc_project = int(d[7]) if d[7] else svc.task_project_id(db, int(d[8]))
+                    audit_event(
+                        db, "DOCUMENT_DELETED", "DOCUMENT", entity_type="document",
+                        entity_id=int(d[0]),
+                        organization_id=svc.project_org_id(db, doc_project) if doc_project else None,
+                        description=f"Suppression du document « {d[1]} ».",
+                        old_values={"nom_fichier": d[1], "taille_octets": int(d[3])},
+                    )
                     db.commit()
                     st.success("Document supprimé.")
                     st.rerun()
@@ -1916,9 +2206,13 @@ def page_notifications() -> None:
     if unread and c1.button("Marquer tout comme lu"):
         db = get_session()
         try:
-            db.execute(
+            result = db.execute(
                 text("UPDATE notification SET statut_lecture='LU' WHERE id_utilisateur=:uid AND statut_lecture='NON_LU'"),
                 {"uid": uid},
+            )
+            audit_event(
+                db, "NOTIFICATIONS_READ", "COLLABORATION", entity_type="notification",
+                description=f"Marquage de {int(result.rowcount or 0)} notification(s) comme lue(s).",
             )
             db.commit()
             st.success("Notifications marquées comme lues.")
@@ -1931,9 +2225,13 @@ def page_notifications() -> None:
     if c2.button("Supprimer les notifications lues"):
         db = get_session()
         try:
-            db.execute(
+            result = db.execute(
                 text("DELETE FROM notification WHERE id_utilisateur=:uid AND statut_lecture='LU'"),
                 {"uid": uid},
+            )
+            audit_event(
+                db, "NOTIFICATIONS_DELETED", "COLLABORATION", entity_type="notification",
+                description=f"Suppression de {int(result.rowcount or 0)} notification(s) lue(s).",
             )
             db.commit()
             st.success("Notifications lues supprimées.")
@@ -1952,7 +2250,7 @@ def page_mot_de_passe() -> None:
     page_header("Changer mon mot de passe", "Mettez à jour votre mot de passe en toute sécurité.")
     with st.form("pwd_form"):
         cur = st.text_input("Mot de passe actuel", type="password")
-        new = st.text_input("Nouveau mot de passe (8 caractères minimum)", type="password")
+        new = st.text_input("Nouveau mot de passe (8 min., minuscule + majuscule + chiffre)", type="password")
         conf = st.text_input("Confirmer le nouveau mot de passe", type="password")
         if st.form_submit_button("Enregistrer"):
             if new != conf:
@@ -1963,9 +2261,18 @@ def page_mot_de_passe() -> None:
                     svc.validate_password(new)
                     ok = svc.change_user_password(db, current_uid(), cur or "", new)
                     if not ok:
-                        db.rollback()
+                        audit_event(
+                            db, "PASSWORD_CHANGED", "AUTH", entity_type="utilisateur",
+                            entity_id=current_uid(), description="Échec de changement de mot de passe (mot de passe actuel incorrect).",
+                            status="FAILURE", failure_reason="Mot de passe actuel incorrect",
+                        )
+                        db.commit()
                         st.error("Mot de passe actuel incorrect.")
                     else:
+                        audit_event(
+                            db, "PASSWORD_CHANGED", "AUTH", entity_type="utilisateur",
+                            entity_id=current_uid(), description="Changement de mot de passe réussi.",
+                        )
                         db.commit()
                         st.success("Mot de passe mis à jour.")
                 except Exception as ex:
@@ -2039,7 +2346,7 @@ def page_admin_utilisateurs() -> None:
         tel = c4.text_input("Téléphone", max_chars=30)
         c5, c6 = st.columns(2)
         role = c5.selectbox("Rôle global", svc.VALID_ROLES, index=2)
-        password = c6.text_input("Mot de passe initial * (8 min.)", type="password")
+        password = c6.text_input("Mot de passe initial * (8 min., minuscule + majuscule + chiffre)", type="password")
         confirm = st.text_input("Confirmer le mot de passe *", type="password")
         if st.form_submit_button("Créer le compte"):
             db = get_session()
@@ -2048,6 +2355,12 @@ def page_admin_utilisateurs() -> None:
                     raise svc.ValidationError("La confirmation du mot de passe ne correspond pas.")
                 new_id = svc.create_user(
                     db, nom, prenom, email, password, role=role, telephone=tel
+                )
+                audit_event(
+                    db, "USER_CREATED", "ADMINISTRATION", entity_type="utilisateur",
+                    entity_id=int(new_id),
+                    description=f"Création du compte utilisateur #{int(new_id)} (rôle {role}).",
+                    new_values={"email": email.strip().lower(), "role": role, "actif": True},
                 )
                 db.commit()
                 st.success(f"Utilisateur créé (ID {new_id}). Communiquez-lui son mot de passe par un canal sûr.")
@@ -2083,6 +2396,28 @@ def page_admin_utilisateurs() -> None:
                         raise svc.ValidationError("Impossible de retirer le dernier administrateur actif.")
                 svc.set_user_role(db, int(user[0]), role_new)
                 svc.set_user_active(db, int(user[0]), actif_new)
+                old_role, old_active = user[5], bool(user[6])
+                if role_new != old_role:
+                    audit_event(
+                        db, "USER_ROLE_CHANGED", "ADMINISTRATION", entity_type="utilisateur",
+                        entity_id=int(user[0]),
+                        description=f"Changement de rôle de l'utilisateur #{int(user[0])} : {old_role} → {role_new}.",
+                        old_values={"role": old_role}, new_values={"role": role_new},
+                    )
+                if bool(actif_new) != old_active:
+                    action = "USER_ACTIVATED" if bool(actif_new) else "USER_DEACTIVATED"
+                    audit_event(
+                        db, action, "ADMINISTRATION", entity_type="utilisateur",
+                        entity_id=int(user[0]),
+                        description=f"Compte utilisateur #{int(user[0])} {'activé' if bool(actif_new) else 'désactivé'}.",
+                        old_values={"actif": old_active}, new_values={"actif": bool(actif_new)},
+                    )
+                if role_new == old_role and bool(actif_new) == old_active:
+                    audit_event(
+                        db, "USER_UPDATED", "ADMINISTRATION", entity_type="utilisateur",
+                        entity_id=int(user[0]),
+                        description=f"Mise à jour sans changement effectif de l'utilisateur #{int(user[0])}.",
+                    )
                 db.commit()
                 st.success("Utilisateur mis à jour.")
                 st.rerun()
@@ -2096,7 +2431,7 @@ def page_admin_utilisateurs() -> None:
 
     with st.expander("Réinitialiser le mot de passe"):
         with st.form(f"reset_pwd_{user[0]}"):
-            new_pwd = st.text_input("Nouveau mot de passe (8 min.)", type="password")
+            new_pwd = st.text_input("Nouveau mot de passe (8 min., minuscule + majuscule + chiffre)", type="password")
             new_pwd2 = st.text_input("Confirmer", type="password")
             if st.form_submit_button("Réinitialiser"):
                 if new_pwd != new_pwd2:
@@ -2105,6 +2440,11 @@ def page_admin_utilisateurs() -> None:
                     db = get_session()
                     try:
                         svc.reset_user_password(db, int(user[0]), new_pwd)
+                        audit_event(
+                            db, "PASSWORD_RESET", "ADMINISTRATION", entity_type="utilisateur",
+                            entity_id=int(user[0]),
+                            description=f"Réinitialisation du mot de passe de l'utilisateur #{int(user[0])} par un administrateur.",
+                        )
                         db.commit()
                         st.success("Mot de passe réinitialisé. Communiquez-le par un canal sûr.")
                     except Exception as ex:
@@ -2112,6 +2452,195 @@ def page_admin_utilisateurs() -> None:
                         show_error("Réinitialisation impossible.", ex)
                     finally:
                         db.close()
+
+
+# ---------------------------------------------------------------------------
+# Journal d'audit (administrateurs)
+# ---------------------------------------------------------------------------
+def _audit_csv(rows) -> str:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow([
+        "id", "event_id", "date_utc", "user_id", "organization_id", "category", "action",
+        "entity_type", "entity_id", "status", "description", "failure_reason",
+        "old_values", "new_values", "ip_address",
+    ])
+    for row in rows:
+        writer.writerow([
+            row[0], row[1], str(row[11]), row[2] or "", row[3] or "", row[5], row[4],
+            row[6] or "", row[7] or "", row[16], row[8] or "", row[17] or "",
+            row[9] or "", row[10] or "", row[12] or "",
+        ])
+    return buffer.getvalue()
+
+
+def page_audit() -> None:
+    if not is_admin():
+        st.warning("Accès réservé aux administrateurs.")
+        return
+    page_header(
+        "Journal d'audit",
+        "Traçabilité horodatée (UTC) des actions sensibles : authentification, organisations, "
+        "projets, tâches, documents, administration. Le journal est en lecture seule et "
+        "protégé par une chaîne d'intégrité SHA-256.",
+    )
+    db = get_session()
+    try:
+        if not st.session_state.get("audit_view_logged"):
+            audit_event(
+                db, "AUDIT_VIEWED", "ADMINISTRATION", entity_type="audit_log",
+                description="Consultation du journal d'audit par un administrateur.",
+            )
+            db.commit()
+            st.session_state.audit_view_logged = True
+        users = db.execute(
+            text("SELECT id_utilisateur, prenom, nom, email FROM utilisateur ORDER BY nom, prenom")
+        ).fetchall()
+        orgs = db.execute(
+            text("SELECT id_organisation, nom FROM organisation ORDER BY nom")
+        ).fetchall()
+        actions_db = [
+            r[0] for r in db.execute(text("SELECT DISTINCT action FROM audit_log ORDER BY action")).fetchall()
+        ]
+    except Exception as ex:
+        db.rollback()
+        show_error("Lecture du journal d'audit impossible.", ex)
+        st.stop()
+    finally:
+        db.close()
+
+    user_options = [("TOUS", "Tous les utilisateurs")] + [
+        (int(u[0]), f"{u[1]} {u[2]} — {u[3]}") for u in users
+    ]
+    org_options = [("TOUS", "Toutes les organisations")] + [
+        (int(o[0]), o[1]) for o in orgs
+    ]
+    action_options = ["TOUS"] + sorted(set(actions_db) | set(svc.AUDIT_ACTIONS))
+
+    c1, c2, c3, c4 = st.columns(4)
+    user_sel = c1.selectbox("Utilisateur", user_options, format_func=lambda x: x[1], key="audit_user")
+    org_sel = c2.selectbox("Organisation", org_options, format_func=lambda x: x[1], key="audit_org")
+    cat_sel = c3.selectbox("Catégorie", ["TOUS"] + list(svc.AUDIT_CATEGORIES), key="audit_cat")
+    status_sel = c4.selectbox("Statut", ["TOUS"] + list(svc.AUDIT_STATUSES), key="audit_status")
+    c5, c6, c7, c8 = st.columns([1.4, 1, 1, 2])
+    action_sel = c5.selectbox("Action", action_options, key="audit_action")
+    date_from = c6.date_input("Du (UTC)", value=date.today() - timedelta(days=30), key="audit_from")
+    date_to = c7.date_input("Au (UTC)", value=date.today(), key="audit_to")
+    keyword = c8.text_input("Recherche", key="audit_keyword").strip()
+
+    filters = {
+        "user_id": int(user_sel[0]) if user_sel[0] != "TOUS" else None,
+        "organization_id": int(org_sel[0]) if org_sel[0] != "TOUS" else None,
+        "category": None if cat_sel == "TOUS" else cat_sel,
+        "action": None if action_sel == "TOUS" else action_sel,
+        "status": None if status_sel == "TOUS" else status_sel,
+        "date_from": datetime.combine(date_from, datetime.min.time()) if date_from else None,
+        "date_to": datetime.combine(date_to, datetime.max.time()) if date_to else None,
+        "keyword": keyword or None,
+    }
+    if date_from and date_to and date_from > date_to:
+        st.error("La date de début doit précéder la date de fin.")
+        return
+
+    db = get_session()
+    try:
+        total = svc.count_audit_logs(db, **filters)
+        a1, a2, a3 = st.columns(3)
+        a1.metric("Événements filtrés", total)
+        failed = svc.count_audit_logs(db, **{**filters, "status": "FAILURE"})
+        denied = svc.count_audit_logs(db, **{**filters, "status": "DENIED"})
+        a2.metric("Échecs", failed)
+        a3.metric("Refus / accès bloqués", denied)
+        page_size = st.selectbox("Lignes par page", [25, 50, 100, 200], index=1, key="audit_page_size")
+        max_page = max(1, (int(total) + int(page_size) - 1) // int(page_size))
+        current_page = int(st.session_state.get("audit_page", 1) or 1)
+        st.session_state.audit_page = min(max(1, current_page), max_page)
+        page_num = st.number_input(
+            "Page", min_value=1, max_value=max_page, step=1, key="audit_page"
+        )
+        offset = (int(page_num) - 1) * int(page_size)
+        rows = svc.list_audit_logs(db, **filters, limit=int(page_size), offset=offset)
+        export_rows = svc.list_audit_logs(db, **filters, limit=5000, offset=0)
+    except Exception as ex:
+        show_error("Lecture des événements impossible.", ex)
+        st.stop()
+    finally:
+        db.close()
+
+    users_map = {int(u[0]): f"{u[1]} {u[2]} ({u[3]})" for u in users}
+    orgs_map = {int(o[0]): o[1] for o in orgs}
+    if rows:
+        st.dataframe(
+            [
+                {
+                    "ID": r[0],
+                    "Date (UTC)": str(r[11]),
+                    "Utilisateur": users_map.get(int(r[2]), "Système / anonyme") if r[2] else "Système / anonyme",
+                    "Organisation": orgs_map.get(int(r[3]), "") if r[3] else "",
+                    "Catégorie": r[5],
+                    "Action": r[4],
+                    "Entité": f"{r[6] or ''} #{r[7]}" if r[7] else (r[6] or ""),
+                    "Description": r[8] or "",
+                    "Statut": r[16],
+                    "Motif d'échec": r[17] or "",
+                    "IP": r[12] or "",
+                }
+                for r in rows
+            ],
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "ID": st.column_config.NumberColumn("ID", width="small"),
+                "Description": st.column_config.TextColumn("Description", width="large"),
+            },
+        )
+    else:
+        empty_state("Aucun événement d'audit pour ces filtres.", "Élargissez la période ou retirez des filtres.")
+
+    st.divider()
+    col_exp, col_ver = st.columns(2)
+    csv_data = _audit_csv(export_rows)
+    if col_exp.download_button(
+        "Exporter en CSV (5 000 événements max.)",
+        data=csv_data,
+        file_name="audit_log_export.csv",
+        mime="text/csv",
+        key="audit_export_csv",
+    ):
+        db = get_session()
+        try:
+            audit_event(
+                db, "AUDIT_EXPORTED", "ADMINISTRATION", entity_type="audit_log",
+                description=f"Export CSV de {len(export_rows)} événement(s) du journal d'audit.",
+                new_values={"filtres": {k: str(v) for k, v in filters.items() if v is not None},
+                            "nb_evenements": len(export_rows)},
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.exception("Audit de l'export impossible.")
+        finally:
+            db.close()
+    if col_ver.button("Vérifier l'intégrité de la chaîne", key="audit_verify_btn"):
+        db = get_session()
+        try:
+            verification = svc.verify_audit_chain(db, limit=5000)
+        except Exception as ex:
+            show_error("Vérification impossible.", ex)
+            verification = None
+        finally:
+            db.close()
+        if verification:
+            if verification["ok"]:
+                st.success(verification["message"])
+            else:
+                st.error(verification["message"])
+
+    if st.session_state.get("audit_export_csv"):
+        st.caption(
+            "Export journalisé. Les données d'audit peuvent contenir des informations sensibles : "
+            "diffusez-les uniquement aux personnes autorisées."
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -2128,6 +2657,7 @@ PAGES = {
     "Notifications": page_notifications,
     "Changer mot de passe": page_mot_de_passe,
     "Utilisateurs (admin)": page_admin_utilisateurs,
+    "Journal d'audit": page_audit,
 }
 
 
@@ -2138,7 +2668,9 @@ def render_sidebar() -> str:
             <div style="font-size:1.05rem;font-weight:800;color:#111827;">Gestion Projets</div>
             <div style="font-size:.8rem;color:#6b7280;margin-top:2px;">Plateforme BD1</div>
             </div>""", unsafe_allow_html=True)
-        st.markdown(f"**{st.session_state.user_prenom} {st.session_state.user_nom}**")
+        st.markdown(
+            f"**{html.escape(str(st.session_state.user_prenom))} {html.escape(str(st.session_state.user_nom))}**"
+        )
         st.caption(f"{st.session_state.user_email}")
         st.markdown(badge_html(st.session_state.user_role), unsafe_allow_html=True)
         db = get_session()
@@ -2171,6 +2703,7 @@ def render_sidebar() -> str:
         if is_admin():
             menu.insert(1, "Organisations")
             menu.append("Utilisateurs (admin)")
+            menu.append("Journal d'audit")
         page = st.radio("Menu", menu, label_visibility="collapsed")
         st.divider()
         if st.button("Déconnexion", width="stretch"):
@@ -2183,9 +2716,29 @@ def render_sidebar() -> str:
 def main() -> None:
     init_session_state()
     inject_css()
+    try:
+        ensure_audit_schema(get_database_url())
+    except Exception:
+        logger.exception("Initialisation du schéma d'audit impossible.")
     if st.session_state.user_id is None:
         login_view()
         return
+    login_time = float(st.session_state.get("login_time", 0) or 0)
+    if login_time and (time.time() - login_time) > 8 * 60 * 60:
+        db = get_session()
+        try:
+            audit_event(
+                db, "SESSION_EXPIRED", "AUTH", entity_type="utilisateur",
+                entity_id=int(st.session_state.user_id),
+                description="Expiration de session après 8 heures.",
+            )
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.exception("Audit d'expiration de session impossible.")
+        finally:
+            db.close()
+        logout()
     page = render_sidebar()
     handler = PAGES.get(page)
     if handler:

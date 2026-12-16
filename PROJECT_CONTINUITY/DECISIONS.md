@@ -16,3 +16,6 @@ tags: []
 | 2026-12-14 | Normalisation `mysql://` → `mysql+pymysql://` dans `services.py` | URI FreeDB souvent sans pilote | Dupliquer la logique dans chaque entrée |
 | 2026-12-14 | CSRF Flask-WTF + cookies sécurisés + verrouillage login | Durcissement Flask demandé | Rester sans CSRF (rejeté) |
 | 2026-12-14 | Déploiement Docker/Render préparé, URL bloquée par auth externe | Aucun compte cloud accessible | Déclarer un faux déploiement (rejeté) |
+| 2026-12-16 | Journal d'audit chaîné SHA-256 en base (`audit_log`) | Traçabilité exigée et vérifiable | Fichiers logs applicatifs (rejeté : non centralisé/altérable) |
+| 2026-12-16 | Limitation des connexions stockée en base (`login_attempt`) | Efficace même multi-processus Streamlit | Compteur en session (rejeté : contournable) |
+| 2026-12-16 | `enableCORS=true` + XSRF activé | Avertissement Streamlit et durcissement | Laisser CORS désactivé (rejeté) |

@@ -127,3 +127,40 @@ CREATE INDEX idx_document_projet ON document(id_projet);
 CREATE INDEX idx_document_tache ON document(id_tache);
 CREATE INDEX idx_notification_utilisateur ON notification(id_utilisateur, statut_lecture);
 CREATE INDEX idx_tache_assignee_user ON tache_assignee(id_utilisateur);
+
+CREATE TABLE audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id TEXT NOT NULL UNIQUE,
+    user_id INTEGER NULL,
+    organization_id INTEGER NULL,
+    action TEXT NOT NULL,
+    event_category TEXT NOT NULL,
+    entity_type TEXT NULL,
+    entity_id INTEGER NULL,
+    description TEXT NULL,
+    old_values TEXT NULL,
+    new_values TEXT NULL,
+    created_at TEXT NOT NULL,
+    ip_address TEXT NULL,
+    user_agent TEXT NULL,
+    request_id TEXT NULL,
+    session_id TEXT NULL,
+    status TEXT NOT NULL DEFAULT 'SUCCESS',
+    failure_reason TEXT NULL,
+    prev_hash TEXT NOT NULL,
+    entry_hash TEXT NOT NULL
+);
+CREATE INDEX idx_audit_user_date ON audit_log(user_id, created_at);
+CREATE INDEX idx_audit_org_date ON audit_log(organization_id, created_at);
+CREATE INDEX idx_audit_action_date ON audit_log(action, created_at);
+CREATE INDEX idx_audit_category_date ON audit_log(event_category, created_at);
+CREATE INDEX idx_audit_entity ON audit_log(entity_type, entity_id);
+CREATE INDEX idx_audit_created ON audit_log(created_at);
+
+CREATE TABLE login_attempt (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL,
+    attempted_at TEXT NOT NULL,
+    success INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_login_email_date ON login_attempt(email, attempted_at);

@@ -69,3 +69,23 @@ tags: []
   un non-admin (RBAC respecté). Aucune erreur console constatée.
 - **Limite** : tunnel temporaire (quick tunnel), non une livraison permanente ; T13 reste bloqué
   sans accès à un compte hébergeur.
+
+## 2026-12-16 — audit, sécurité et journal d'audit
+- **Objectif** : sécuriser l'application, ajouter une traçabilité réelle et finaliser la documentation de reprise.
+- **Code** : `services.py` (audit chaîné SHA-256, `audit_log`, `login_attempt`, throttle serveur,
+  complexité mots de passe, validation documents), `streamlit_app.py` (page admin « Journal d'audit »,
+  instrumentation audit, échappement HTML/XSS, erreurs génériques, expiration session 8 h),
+  `app/auth/routes.py` (audit auth, throttle serveur, complexité).
+- **Base réelle** : migration non destructive exécutée sur `freedb_qBrrljLI` via
+  `scripts/migrate_audit_log.py` → 14 tables (`audit_log`, `login_attempt`), 3 événements,
+  chaîne vérifiée `ok: true`. Base `freedb_zTSUbT3l` non touchée.
+- **Tests** : `python3 -m pytest -q` → 27 passed, 3 skipped ; AppTest réel lecture seule →
+  10 pages OK ; compilation Python OK.
+- **Sécurité config** : `.streamlit/config.toml` `enableCORS=true`, XSRF activé ; devcontainer
+  sans désactivation XSRF/CORS ; handoff nettoyé des secrets et ajouté au `.gitignore` ; scan
+  des fichiers suivis sans fuite de secrets.
+- **Docs** : `PROJECT_EXECUTION_STATUS.md`, `AUDIT_REPORT.md`, `SECURITY.md`, `TEST_REPORT.md`,
+  `CHANGELOG.md`, `ARCHITECTURE.md`, `DATABASE.md`, `USER_GUIDE.md`, `ADMIN_GUIDE.md`,
+  `DEPLOYMENT.md`, README et livrables mis à jour.
+- **Reste bloqué** : validation publique Streamlit Cloud (`303` vers auth viewer), tests MySQL
+  d'intégration sans base `_test` autorisée, rotation des secrets ayant circulé.

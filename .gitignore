@@ -5,6 +5,7 @@
 !**/.env.example
 .streamlit/secrets.toml
 PROJECT_CONTINUITY/CREDENTIALS.local.md
+HANDOFF_REPRISE_IA.md
 *.pem
 *.key
 *.p12

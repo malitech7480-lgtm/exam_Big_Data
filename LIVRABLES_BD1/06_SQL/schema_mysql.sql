@@ -11,6 +11,8 @@
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS login_attempt;
+DROP TABLE IF EXISTS audit_log;
 DROP TABLE IF EXISTS document_blob;
 DROP TABLE IF EXISTS notification;
 DROP TABLE IF EXISTS document;
@@ -170,6 +172,44 @@ CREATE TABLE notification (
     date_creation        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT chk_notif_statut CHECK (statut_lecture IN ('LU', 'NON_LU')),
     CONSTRAINT fk_notif_user FOREIGN KEY (id_utilisateur) REFERENCES utilisateur(id_utilisateur) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE audit_log (
+    id                   BIGINT AUTO_INCREMENT PRIMARY KEY,
+    event_id             CHAR(36)     NOT NULL,
+    user_id              BIGINT       NULL,
+    organization_id      BIGINT       NULL,
+    action               VARCHAR(80)  NOT NULL,
+    event_category       VARCHAR(40)  NOT NULL,
+    entity_type          VARCHAR(40)  NULL,
+    entity_id            BIGINT       NULL,
+    description          VARCHAR(1000) NULL,
+    old_values           TEXT         NULL,
+    new_values           TEXT         NULL,
+    created_at           DATETIME     NOT NULL,
+    ip_address           VARCHAR(45)  NULL,
+    user_agent           VARCHAR(255) NULL,
+    request_id           VARCHAR(64)  NULL,
+    session_id           VARCHAR(64)  NULL,
+    status               VARCHAR(20)  NOT NULL DEFAULT 'SUCCESS',
+    failure_reason       VARCHAR(500) NULL,
+    prev_hash            CHAR(64)     NOT NULL,
+    entry_hash           CHAR(64)     NOT NULL,
+    UNIQUE KEY uq_audit_event_id (event_id),
+    KEY idx_audit_user_date (user_id, created_at),
+    KEY idx_audit_org_date (organization_id, created_at),
+    KEY idx_audit_action_date (action, created_at),
+    KEY idx_audit_category_date (event_category, created_at),
+    KEY idx_audit_entity (entity_type, entity_id),
+    KEY idx_audit_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE login_attempt (
+    id                   BIGINT AUTO_INCREMENT PRIMARY KEY,
+    email                VARCHAR(150) NOT NULL,
+    attempted_at         DATETIME     NOT NULL,
+    success              TINYINT(1)   NOT NULL DEFAULT 0,
+    KEY idx_login_email_date (email, attempted_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE INDEX idx_equipe_organisation ON equipe(id_organisation);

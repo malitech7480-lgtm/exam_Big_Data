@@ -19,3 +19,7 @@ Statuts : `TODO` | `IN_PROGRESS` | `BLOCKED` | `TESTING` | `DONE` | `VERIFIED`
 | T13 | Déploiement public avec URL testée | BLOCKED | Dockerfile, render.yaml, Procfile | Authentification hébergeur requise ; URL temporaire cloudflared testée |
 | T14 | Documentation académique et matrice conformité | DONE | LIVRABLES_BD1, README | Relecture finale (structure, progression 09_SUIVI, incohérences nettoyées) |
 | T15 | Nettoyage secrets/historique documentaire | VERIFIED | docs, .gitignore | `git grep` + rotation |
+| T16 | Journal d'audit chaîné SHA-256 + page admin | VERIFIED | services.py, streamlit_app.py, tests/test_audit.py | 6 tests + AppTest réel |
+| T17 | Durcissement sécurité (throttle serveur, mots de passe, documents, XSS, erreurs) | VERIFIED | services.py, streamlit_app.py, app/auth/routes.py | 27 passed / 3 skipped |
+| T18 | Migration non destructive audit sur FreeDB | VERIFIED | migration_audit_log.sql, scripts/migrate_audit_log.py | 14 tables, chaîne valide |
+| T19 | Documentation audit/sécurité/statut + nettoyage secrets handoff | VERIFIED | docs racine, PROJECT_EXECUTION_STATUS.md, .gitignore | Relecture + scan secrets |

@@ -8,13 +8,21 @@ identifiants entiers issus de la base.
 """
 from __future__ import annotations
 
+import hashlib
+import json
+import logging
+import mimetypes
 import re
+import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Iterable, Sequence
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from werkzeug.security import check_password_hash, generate_password_hash
+
+logger = logging.getLogger("bd1.audit")
 
 ROLE_ADMIN = "ADMIN"
 ROLE_CHEF = "CHEF_PROJET"
@@ -39,7 +47,42 @@ MAX_DOCUMENT_BYTES = 16 * 1024 * 1024
 BLOCKED_EXTENSIONS = {
     ".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".sh", ".ps1",
     ".php", ".jsp", ".cgi", ".jar", ".vbs", ".wsf",
+    ".html", ".htm", ".xhtml", ".svg", ".js", ".mjs", ".xml",
 }
+ALLOWED_EXTENSIONS = {
+    ".pdf", ".txt", ".md", ".csv", ".json", ".rtf", ".log",
+    ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+    ".odt", ".ods", ".odp", ".png", ".jpg", ".jpeg", ".gif", ".webp",
+    ".bmp", ".tif", ".tiff", ".zip", ".7z", ".rar", ".tar", ".gz", ".tgz",
+    ".sql", ".yaml", ".yml", ".conf", ".ini",
+}
+
+AUDIT_CATEGORIES = (
+    "AUTH", "ORGANISATION", "PROJET", "TACHE", "COLLABORATION",
+    "DOCUMENT", "ADMINISTRATION", "SYSTEME",
+)
+AUDIT_ACTIONS = (
+    "LOGIN_SUCCESS", "LOGIN_FAILED", "LOGIN_BLOCKED", "LOGOUT", "SIGNUP",
+    "PASSWORD_CHANGED", "PASSWORD_RESET", "SESSION_EXPIRED",
+    "USER_CREATED", "USER_UPDATED", "USER_ROLE_CHANGED", "USER_ACTIVATED",
+    "USER_DEACTIVATED", "ORG_CREATED", "ORG_UPDATED", "ORG_DELETED",
+    "TEAM_CREATED", "TEAM_UPDATED", "TEAM_DELETED",
+    "TEAM_MEMBER_ADDED", "TEAM_MEMBER_REMOVED",
+    "PROJECT_CREATED", "PROJECT_UPDATED", "PROJECT_DELETED",
+    "PROJECT_PARTICIPANT_ADDED", "PROJECT_PARTICIPANT_REMOVED",
+    "TASK_CREATED", "TASK_UPDATED", "TASK_DELETED",
+    "TASK_ASSIGNED", "TASK_ASSIGNMENT_REMOVED", "COMMENT_ADDED",
+    "DOCUMENT_UPLOADED", "DOCUMENT_DOWNLOADED", "DOCUMENT_DELETED",
+    "NOTIFICATIONS_READ", "NOTIFICATIONS_DELETED",
+    "AUDIT_VIEWED", "AUDIT_EXPORTED", "ACCESS_DENIED",
+    "SCHEMA_MIGRATION",
+)
+AUDIT_STATUSES = ("SUCCESS", "FAILURE", "DENIED")
+
+LOGIN_MAX_FAILURES = 5
+LOGIN_WINDOW_MINUTES = 15
+LOGIN_LOCK_MINUTES = 15
+LOGIN_ATTEMPT_RETENTION_DAYS = 30
 
 EMAIL_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$")
 
@@ -119,6 +162,12 @@ def validate_password(password: str, minimum: int = 8) -> str:
         raise ValidationError(f"Le mot de passe doit contenir au moins {minimum} caractères.")
     if len(password) > 128:
         raise ValidationError("Le mot de passe est trop long (128 caractères maximum).")
+    if not any(c.islower() for c in password):
+        raise ValidationError("Le mot de passe doit contenir au moins une minuscule.")
+    if not any(c.isupper() for c in password):
+        raise ValidationError("Le mot de passe doit contenir au moins une majuscule.")
+    if not any(c.isdigit() for c in password):
+        raise ValidationError("Le mot de passe doit contenir au moins un chiffre.")
     return password
 
 
@@ -487,6 +536,14 @@ def change_user_password(db: Session, user_id: int, current_password: str, new_p
 # ---------------------------------------------------------------------------
 # Documents (stockage en base : compatible hébergement sans disque permanent)
 # ---------------------------------------------------------------------------
+def _looks_like_executable(data: bytes) -> bool:
+    signatures = (
+        b"MZ", b"\x7fELF", b"\xca\xfe\xba\xbe", b"\xfe\xed\xfa\xce",
+        b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe", b"#!",
+    )
+    return any(data.startswith(sig) for sig in signatures)
+
+
 def validate_document(filename: str, data: bytes) -> tuple[str, str]:
     name = sanitize_filename(filename)
     if not name:
@@ -498,6 +555,23 @@ def validate_document(filename: str, data: bytes) -> tuple[str, str]:
     suffix = Path(name).suffix.lower()
     if suffix in BLOCKED_EXTENSIONS:
         raise ValidationError(f"Extension non autorisée : {suffix or '(aucune)'}.")
+    if suffix not in ALLOWED_EXTENSIONS:
+        raise ValidationError(
+            "Type de fichier non autorisé. Utilisez un document bureautique, "
+            "un PDF, une image, un texte ou une archive."
+        )
+    if _looks_like_executable(data):
+        raise ValidationError("Le contenu du fichier ressemble à un exécutable ou à un script.")
+    if suffix == ".pdf" and not data.startswith(b"%PDF-"):
+        raise ValidationError("Le fichier PDF est invalide (signature absente).")
+    if suffix == ".png" and not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValidationError("Le fichier PNG est invalide.")
+    if suffix in (".jpg", ".jpeg") and not data.startswith(b"\xff\xd8\xff"):
+        raise ValidationError("Le fichier JPEG est invalide.")
+    if suffix == ".gif" and not data.startswith((b"GIF87a", b"GIF89a")):
+        raise ValidationError("Le fichier GIF est invalide.")
+    if suffix in (".zip", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp") and not data.startswith(b"PK\x03\x04"):
+        raise ValidationError("Le fichier bureautique ou ZIP est invalide.")
     return name, suffix
 
 
@@ -512,7 +586,8 @@ def create_document(
 ) -> int:
     if (project_id is None) == (task_id is None):
         raise ValidationError("Un document doit être rattaché à un projet OU à une tâche.")
-    name, _suffix = validate_document(filename, data)
+    name, suffix = validate_document(filename, data)
+    guessed_mime = mimetypes.guess_type(name)[0] or (mime_type or "application/octet-stream")
     result = _execute(
         db,
         "INSERT INTO document (nom_fichier, type_mime, taille_octets, chemin_stockage, "
@@ -520,7 +595,7 @@ def create_document(
         "VALUES (:nom, :mime, :taille, :chemin, :uid, :pid, :tid)",
         {
             "nom": name,
-            "mime": (mime_type or "application/octet-stream")[:150],
+            "mime": str(guessed_mime)[:150],
             "taille": len(data),
             "chemin": f"db://document_blob/{name}",
             "uid": int(user_id),
@@ -554,6 +629,317 @@ def delete_document(db: Session, document_id: int) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Journal d'audit central (append-only logique + chaîne d'intégrité SHA-256)
+# ---------------------------------------------------------------------------
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None, microsecond=0)
+
+
+def _dialect_name(db: Session) -> str:
+    bind = getattr(db, "bind", None)
+    if bind is None and hasattr(db, "get_bind"):
+        try:
+            bind = db.get_bind()
+        except Exception:
+            bind = None
+    dialect = getattr(bind, "dialect", None)
+    return str(getattr(dialect, "name", "") or "")
+
+
+def _audit_payload(
+    event_id: str,
+    user_id: int | None,
+    organization_id: int | None,
+    action: str,
+    category: str,
+    entity_type: str | None,
+    entity_id: int | None,
+    description: str | None,
+    old_values: str | None,
+    new_values: str | None,
+    created_at: datetime,
+    status: str,
+    failure_reason: str | None,
+    prev_hash: str,
+) -> str:
+    values = (
+        event_id,
+        "" if user_id is None else str(int(user_id)),
+        "" if organization_id is None else str(int(organization_id)),
+        action,
+        category,
+        entity_type or "",
+        "" if entity_id is None else str(int(entity_id)),
+        description or "",
+        old_values or "",
+        new_values or "",
+        created_at.isoformat(sep=" ") if isinstance(created_at, datetime) else str(created_at),
+        status,
+        failure_reason or "",
+        prev_hash,
+    )
+    return "|".join(values)
+
+
+def _json_value(value) -> str | None:
+    if value is None:
+        return None
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
+
+
+def audit_event(
+    db: Session,
+    *,
+    action: str,
+    category: str,
+    user_id: int | None = None,
+    organization_id: int | None = None,
+    entity_type: str | None = None,
+    entity_id: int | None = None,
+    description: str | None = None,
+    old_values=None,
+    new_values=None,
+    status: str = "SUCCESS",
+    failure_reason: str | None = None,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+    request_id: str | None = None,
+    session_id: str | None = None,
+) -> bool:
+    """Insère un événement d'audit. Ne commit pas : le commit métier reste maître.
+
+    Retourne False si le journal n'est pas disponible, sans interrompre l'opération
+    métier (la disponibilité prime ; l'absence de table est signalée dans les logs).
+    """
+    try:
+        action_value = str(action or "").upper()[:80]
+        category_value = str(category or "").upper()[:40]
+        if category_value not in AUDIT_CATEGORIES:
+            category_value = "SYSTEME"
+        status_value = str(status or "SUCCESS").upper()
+        if status_value not in AUDIT_STATUSES:
+            status_value = "SUCCESS"
+        event_id = str(uuid.uuid4())
+        created_at = _utcnow()
+        old_json = _json_value(old_values)
+        new_json = _json_value(new_values)
+        lock_sql = "SELECT entry_hash FROM audit_log ORDER BY id DESC LIMIT 1"
+        if _dialect_name(db) == "mysql":
+            lock_sql += " FOR UPDATE"
+        prev_hash = _scalar(db, lock_sql) or ("0" * 64)
+        payload = _audit_payload(
+            event_id, user_id, organization_id, action_value, category_value,
+            entity_type, entity_id, (description or "")[:1000], old_json, new_json,
+            created_at, status_value, (failure_reason or "")[:500], str(prev_hash),
+        )
+        entry_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        _execute(
+            db,
+            "INSERT INTO audit_log (event_id, user_id, organization_id, action, event_category, "
+            "entity_type, entity_id, description, old_values, new_values, created_at, ip_address, "
+            "user_agent, request_id, session_id, status, failure_reason, prev_hash, entry_hash) "
+            "VALUES (:event_id, :user_id, :org_id, :action, :category, :entity_type, :entity_id, "
+            ":description, :old_values, :new_values, :created_at, :ip, :ua, :request_id, :session_id, "
+            ":status, :failure, :prev_hash, :entry_hash)",
+            {
+                "event_id": event_id,
+                "user_id": int(user_id) if user_id is not None else None,
+                "org_id": int(organization_id) if organization_id is not None else None,
+                "action": action_value,
+                "category": category_value,
+                "entity_type": (entity_type or None),
+                "entity_id": int(entity_id) if entity_id is not None else None,
+                "description": (description or "")[:1000] or None,
+                "old_values": old_json,
+                "new_values": new_json,
+                "created_at": created_at,
+                "ip": (ip_address or "")[:45] or None,
+                "ua": (user_agent or "")[:255] or None,
+                "request_id": (request_id or "")[:64] or None,
+                "session_id": (session_id or "")[:64] or None,
+                "status": status_value,
+                "failure": (failure_reason or "")[:500] or None,
+                "prev_hash": str(prev_hash),
+                "entry_hash": entry_hash,
+            },
+        )
+        return True
+    except Exception:
+        logger.exception("Échec d'écriture du journal d'audit (action=%s)", action)
+        return False
+
+
+def list_audit_logs(
+    db: Session,
+    *,
+    user_id: int | None = None,
+    organization_id: int | None = None,
+    category: str | None = None,
+    action: str | None = None,
+    status: str | None = None,
+    entity_type: str | None = None,
+    entity_id: int | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    keyword: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> list:
+    where, params = _audit_where(
+        user_id=user_id, organization_id=organization_id, category=category,
+        action=action, status=status, entity_type=entity_type, entity_id=entity_id,
+        date_from=date_from, date_to=date_to, keyword=keyword,
+    )
+    params["limit"] = max(1, min(int(limit), 500))
+    params["offset"] = max(0, int(offset))
+    sql = (
+        "SELECT id, event_id, user_id, organization_id, action, event_category, entity_type, "
+        "entity_id, description, old_values, new_values, created_at, ip_address, user_agent, "
+        "request_id, session_id, status, failure_reason, prev_hash, entry_hash "
+        "FROM audit_log" + where + " ORDER BY id DESC LIMIT :limit OFFSET :offset"
+    )
+    return _fetchall(db, sql, params)
+
+
+def count_audit_logs(
+    db: Session,
+    *,
+    user_id: int | None = None,
+    organization_id: int | None = None,
+    category: str | None = None,
+    action: str | None = None,
+    status: str | None = None,
+    entity_type: str | None = None,
+    entity_id: int | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    keyword: str | None = None,
+) -> int:
+    where, params = _audit_where(
+        user_id=user_id, organization_id=organization_id, category=category,
+        action=action, status=status, entity_type=entity_type, entity_id=entity_id,
+        date_from=date_from, date_to=date_to, keyword=keyword,
+    )
+    return int(_scalar(db, "SELECT COUNT(*) FROM audit_log" + where, params) or 0)
+
+
+def _audit_where(**filters) -> tuple[str, dict]:
+    clauses: list[str] = []
+    params: dict = {}
+    mapping = {
+        "user_id": "user_id = :user_id",
+        "organization_id": "organization_id = :organization_id",
+        "category": "event_category = :category",
+        "action": "action = :action",
+        "status": "status = :status",
+        "entity_type": "entity_type = :entity_type",
+        "entity_id": "entity_id = :entity_id",
+    }
+    for key, clause in mapping.items():
+        value = filters.get(key)
+        if value not in (None, "", "TOUS"):
+            clauses.append(clause)
+            params[key] = int(value) if key in ("user_id", "organization_id", "entity_id") else str(value)
+    if filters.get("date_from") is not None:
+        clauses.append("created_at >= :date_from")
+        params["date_from"] = filters["date_from"]
+    if filters.get("date_to") is not None:
+        clauses.append("created_at <= :date_to")
+        params["date_to"] = filters["date_to"]
+    keyword = (filters.get("keyword") or "").strip()
+    if keyword:
+        clauses.append(
+            "(description LIKE :keyword OR action LIKE :keyword "
+            "OR entity_type LIKE :keyword OR failure_reason LIKE :keyword)"
+        )
+        params["keyword"] = f"%{keyword[:100]}%"
+    return (" WHERE " + " AND ".join(clauses) if clauses else ""), params
+
+
+def verify_audit_chain(db: Session, limit: int = 5000) -> dict:
+    """Vérifie la chaîne d'intégrité des derniers événements (du plus ancien au plus récent)."""
+    rows = _fetchall(
+        db,
+        "SELECT id, event_id, user_id, organization_id, action, event_category, entity_type, "
+        "entity_id, description, old_values, new_values, created_at, status, failure_reason, "
+        "prev_hash, entry_hash FROM audit_log ORDER BY id DESC LIMIT :limit",
+        {"limit": max(1, min(int(limit), 20000))},
+    )
+    previous_hash = None
+    checked = 0
+    for row in reversed(rows):
+        checked += 1
+        prev_expected = previous_hash if previous_hash is not None else str(row[14] or "")
+        payload = _audit_payload(
+            row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8],
+            row[9], row[10], row[11], row[12], row[13], prev_expected,
+        )
+        expected = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        if str(row[15]) != expected or (previous_hash is not None and str(row[14]) != previous_hash):
+            return {
+                "ok": False,
+                "checked": checked,
+                "broken_at": int(row[0]),
+                "message": f"Chaîne d'intégrité rompue à l'événement #{row[0]}.",
+            }
+        previous_hash = str(row[15])
+    return {
+        "ok": True,
+        "checked": checked,
+        "broken_at": None,
+        "message": f"Chaîne vérifiée sur {checked} événement(s).",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Limitation des tentatives de connexion côté serveur
+# ---------------------------------------------------------------------------
+def record_login_attempt(db: Session, email: str, success: bool) -> None:
+    _execute(
+        db,
+        "INSERT INTO login_attempt (email, attempted_at, success) VALUES (:email, :at, :ok)",
+        {"email": normalize_email(email)[:150], "at": _utcnow(), "ok": 1 if success else 0},
+    )
+
+
+def clear_login_attempts(db: Session, email: str) -> None:
+    _execute(db, "DELETE FROM login_attempt WHERE email = :email", {"email": normalize_email(email)[:150]})
+
+
+def login_is_locked(db: Session, email: str) -> tuple[bool, int, int]:
+    """Retourne (verrouillé, secondes restantes, échecs récents)."""
+    cutoff = _utcnow() - timedelta(minutes=LOGIN_WINDOW_MINUTES)
+    rows = _fetchall(
+        db,
+        "SELECT attempted_at, success FROM login_attempt "
+        "WHERE email = :email AND attempted_at >= :cutoff ORDER BY attempted_at DESC",
+        {"email": normalize_email(email)[:150], "cutoff": cutoff},
+    )
+    failures = sum(1 for row in rows if not int(row[1]))
+    if failures < LOGIN_MAX_FAILURES:
+        return False, 0, failures
+    last_failure = next((row[0] for row in rows if not int(row[1])), None)
+    if last_failure is None:
+        return False, 0, failures
+    if isinstance(last_failure, str):
+        try:
+            last_failure = datetime.fromisoformat(last_failure)
+        except ValueError:
+            return False, 0, failures
+    unlock_at = last_failure + timedelta(minutes=LOGIN_LOCK_MINUTES)
+    remaining = int((unlock_at - _utcnow()).total_seconds())
+    if remaining <= 0:
+        return False, 0, failures
+    return True, remaining, failures
+
+
+def cleanup_login_attempts(db: Session, days: int = LOGIN_ATTEMPT_RETENTION_DAYS) -> int:
+    cutoff = _utcnow() - timedelta(days=max(1, int(days)))
+    result = _execute(db, "DELETE FROM login_attempt WHERE attempted_at < :cutoff", {"cutoff": cutoff})
+    return int(result.rowcount or 0)
+
+
+# ---------------------------------------------------------------------------
 # Schéma additionnel (migration incrémentale, non destructive)
 # ---------------------------------------------------------------------------
 DOCUMENT_BLOB_DDL = """
@@ -569,4 +955,105 @@ CREATE TABLE IF NOT EXISTS document_blob (
 
 def ensure_document_blob_table(db: Session) -> None:
     db.execute(text(DOCUMENT_BLOB_DDL))
+    db.commit()
+
+
+AUDIT_LOG_DDL_MYSQL = """
+CREATE TABLE IF NOT EXISTS audit_log (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    event_id CHAR(36) NOT NULL,
+    user_id BIGINT NULL,
+    organization_id BIGINT NULL,
+    action VARCHAR(80) NOT NULL,
+    event_category VARCHAR(40) NOT NULL,
+    entity_type VARCHAR(40) NULL,
+    entity_id BIGINT NULL,
+    description VARCHAR(1000) NULL,
+    old_values TEXT NULL,
+    new_values TEXT NULL,
+    created_at DATETIME NOT NULL,
+    ip_address VARCHAR(45) NULL,
+    user_agent VARCHAR(255) NULL,
+    request_id VARCHAR(64) NULL,
+    session_id VARCHAR(64) NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'SUCCESS',
+    failure_reason VARCHAR(500) NULL,
+    prev_hash CHAR(64) NOT NULL,
+    entry_hash CHAR(64) NOT NULL,
+    UNIQUE KEY uq_audit_event_id (event_id),
+    KEY idx_audit_user_date (user_id, created_at),
+    KEY idx_audit_org_date (organization_id, created_at),
+    KEY idx_audit_action_date (action, created_at),
+    KEY idx_audit_category_date (event_category, created_at),
+    KEY idx_audit_entity (entity_type, entity_id),
+    KEY idx_audit_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+"""
+
+LOGIN_ATTEMPT_DDL_MYSQL = """
+CREATE TABLE IF NOT EXISTS login_attempt (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(150) NOT NULL,
+    attempted_at DATETIME NOT NULL,
+    success TINYINT(1) NOT NULL DEFAULT 0,
+    KEY idx_login_email_date (email, attempted_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+"""
+
+AUDIT_LOG_DDL_SQLITE = """
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id TEXT NOT NULL UNIQUE,
+    user_id INTEGER NULL,
+    organization_id INTEGER NULL,
+    action TEXT NOT NULL,
+    event_category TEXT NOT NULL,
+    entity_type TEXT NULL,
+    entity_id INTEGER NULL,
+    description TEXT NULL,
+    old_values TEXT NULL,
+    new_values TEXT NULL,
+    created_at TEXT NOT NULL,
+    ip_address TEXT NULL,
+    user_agent TEXT NULL,
+    request_id TEXT NULL,
+    session_id TEXT NULL,
+    status TEXT NOT NULL DEFAULT 'SUCCESS',
+    failure_reason TEXT NULL,
+    prev_hash TEXT NOT NULL,
+    entry_hash TEXT NOT NULL
+)
+"""
+
+AUDIT_LOG_INDEXES_SQLITE = (
+    "CREATE INDEX IF NOT EXISTS idx_audit_user_date ON audit_log(user_id, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_audit_org_date ON audit_log(organization_id, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_audit_action_date ON audit_log(action, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_audit_category_date ON audit_log(event_category, created_at)",
+    "CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity_type, entity_id)",
+    "CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at)",
+)
+
+LOGIN_ATTEMPT_DDL_SQLITE = """
+CREATE TABLE IF NOT EXISTS login_attempt (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL,
+    attempted_at TEXT NOT NULL,
+    success INTEGER NOT NULL DEFAULT 0
+)
+"""
+
+
+def ensure_audit_tables(db: Session) -> None:
+    """Crée le journal d'audit et le suivi des tentatives (idempotent, non destructif)."""
+    dialect = _dialect_name(db)
+    if dialect == "mysql":
+        db.execute(text(AUDIT_LOG_DDL_MYSQL))
+        db.execute(text(LOGIN_ATTEMPT_DDL_MYSQL))
+    else:
+        db.execute(text(AUDIT_LOG_DDL_SQLITE))
+        for statement in AUDIT_LOG_INDEXES_SQLITE:
+            db.execute(text(statement))
+        db.execute(text(LOGIN_ATTEMPT_DDL_SQLITE))
+        db.execute(text("CREATE INDEX IF NOT EXISTS idx_login_email_date ON login_attempt(email, attempted_at)"))
     db.commit()

@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import create_app, db
 from app.models import Utilisateur
+from services import ValidationError, validate_password
 
 
 def main():
@@ -19,6 +20,11 @@ def main():
     if len(password) < 12:
         print("ADMIN_PASSWORD est requis (12 caractères minimum).")
         print("Exemple : ADMIN_PASSWORD='<valeur forte>' python scripts/create_admin.py")
+        raise SystemExit(2)
+    try:
+        validate_password(password, minimum=12)
+    except ValidationError as exc:
+        print(f"ADMIN_PASSWORD invalide : {exc}")
         raise SystemExit(2)
 
     app = create_app()

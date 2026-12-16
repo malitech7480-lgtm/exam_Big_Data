@@ -7,8 +7,10 @@ d’organisations, équipes, projets, tâches, activités, documents et notifica
 - **Socle Flask complémentaire** : authentification, dashboard, changement de mot de passe,
   CSRF et en-têtes de sécurité (`app/`).
 - **Base** : MySQL / FreeDB (`PyMySQL`), schémas SQL dans `LIVRABLES_BD1/06_SQL/`.
+- **Journal d'audit** : traçabilité centralisée (`audit_log`, chaîne d'intégrité SHA-256),
+  consultation et export réservés aux administrateurs.
 - **État** : fonctionnalités principales opérationnelles et testées localement ; déploiement
-  public à finaliser (voir `LIVRABLES_BD1/08_DEPLOIEMENT/`).
+  public à finaliser (voir `LIVRABLES_BD1/08_DEPLOIEMENT/` et `PROJECT_EXECUTION_STATUS.md`).
 
 ## Prérequis
 - Python 3.10+
@@ -28,6 +30,9 @@ cp .env.example .env
   (**script de recréation avec DROP : ne pas lancer sur une base déjà utilisée**).
 - Migration incrémentale non destructive du stockage documentaire :
   `LIVRABLES_BD1/06_SQL/migration_document_blob.sql`.
+- Migration non destructive du journal d'audit et du suivi des connexions :
+  `LIVRABLES_BD1/06_SQL/migration_audit_log.sql` ou
+  `python scripts/migrate_audit_log.py` (crée uniquement les tables manquantes).
 - Le seed est idempotent et ne s’exécute que sur la base configurée dans `.env` :
 ```bash
 python scripts/seed_demo.py
@@ -57,6 +62,8 @@ TEST_MYSQL_URL='mysql+pymysql://USER:PASSWORD@127.0.0.1:3308/DBNAME_test?charset
   python3 -m pytest tests/test_mysql_integration.py -q
 ```
 
+Dernier résultat : **27 passed, 3 skipped** (détails dans `TEST_REPORT.md`).
+
 ## Comptes de démonstration
 Créés par `scripts/seed_demo.py` :
 `admin@example.com`, `chef@example.com`, `membre@example.com`, `multi@example.com`,
@@ -68,10 +75,14 @@ Les mots de passe ne sont **pas** versionnés : ils sont définis via `ADMIN_PAS
 ## Sécurité
 - `.env`, `.streamlit/secrets.toml` et les sauvegardes sont ignorés par Git.
 - Ne jamais committer de mot de passe, token ou URI de base complète.
-- Flask : CSRF Flask-WTF, cookies `HttpOnly`/`SameSite`, verrouillage temporaire après
+- Flask : CSRF Flask-WTF, cookies `HttpOnly`/`SameSite`, verrouillage serveur après
   échecs de connexion, en-têtes de sécurité, contrôles RBAC côté serveur.
 - Streamlit : contrôles RBAC côté serveur, documents stockés en base (`document_blob`),
-  affichage des contenus utilisateur sans HTML.
+  échappement HTML des contenus utilisateur (XSS), mots de passe complexes, limitation
+  serveur des tentatives de connexion (`login_attempt`), erreurs techniques non exposées.
+- Journal d'audit : événements d'authentification, CRUD métier, documents, administration ;
+  horodatage UTC, acteur côté serveur, chaîne SHA-256 vérifiable, export CSV journalisé.
+  Voir `SECURITY.md` et `AUDIT_REPORT.md`.
 
 ## Livrables
 Voir `LIVRABLES_BD1/` (audit, conception, SQL, interfaces, tests, guide de déploiement)

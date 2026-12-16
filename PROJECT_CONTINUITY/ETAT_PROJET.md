@@ -1,6 +1,6 @@
 # État du projet (source de vérité)
 
-- **Date de mise à jour** : 2026-12-14
+- **Date de mise à jour** : 2026-12-16
 - **Projet** : Plateforme de gestion collaborative de projets/tâches/activités (BD1, M1 IA & Data Science, DIT)
 - **Répertoire** : `/home/anonymous/Documents/data_base/Examen`
 - **Dépôt** : `https://github.com/malitech7480-lgtm/exam_Big_Data.git`
@@ -15,8 +15,11 @@
   documents, notifications, contrôles serveur).
 - **Socle Flask conservé** : `app/` (login/logout, dashboard filtré, changement de mot de passe),
   CSRF Flask-WTF, cookies `HttpOnly`/`SameSite`, en-têtes de sécurité, verrouillage après échecs.
-- **Base** : MySQL 8 / FreeDB, base dédiée `freedb_qBrrljLI` (12 tables avec `document_blob`).
-  La base étrangère `freedb_zTSUbT3l` n’est pas modifiée.
+- **Base** : MySQL 8 / FreeDB, base dédiée `freedb_qBrrljLI` (14 tables avec `document_blob`,
+  `audit_log` et `login_attempt`). La base étrangère `freedb_zTSUbT3l` n’est pas modifiée.
+- **Audit / sécurité** : journal `audit_log` chaîné SHA-256, limitation serveur des connexions
+  (`login_attempt`), complexité des mots de passe, validation des documents par liste blanche,
+  échappement HTML (XSS), page admin « Journal d'audit » avec export CSV et vérification de chaîne.
 - **Configuration** : `.env` local non versionné ; `DATABASE_URL`, `SECRET_KEY`, `UPLOAD_FOLDER`,
   `ADMIN_PASSWORD`, `DEMO_PASSWORD`. Les secrets Streamlit peuvent venir de `st.secrets`.
 
@@ -30,10 +33,12 @@
 - Mot de passe admin historique rotaté ; aucun mot de passe en clair dans les fichiers versionnés.
 
 ## Tests vérifiés
-- `python3 -m pytest -q` : **19 passed, 3 skipped** (les 3 tests MySQL sont ignorés sans `TEST_MYSQL_URL`).
-- `TEST_MYSQL_URL=... python3 -m pytest tests/test_mysql_integration.py -q` : **3 passed**.
-- AppTest Streamlit sur la base FreeDB réelle : pages principales admin/chef/membre chargées sans exception.
-- Total attendu avec MySQL : **22 tests passés**.
+- `python3 -m pytest -q` : **27 passed, 3 skipped** (les 3 tests MySQL sont ignorés sans `TEST_MYSQL_URL`).
+- `TEST_MYSQL_URL=... python3 -m pytest tests/test_mysql_integration.py -q` : **3 passed** (contrôle
+  antérieur sur base `_test` Docker) ; impossible sur FreeDB faute de privilège de création de base.
+- AppTest Streamlit sur la base FreeDB réelle (lecture seule) : 10 pages chargées sans exception,
+  dont « Journal d'audit ».
+- Chaîne d'audit base réelle : 3 événements, `verify_audit_chain` → `ok: true`.
 - `python3 scripts/verify_sql_queries.py` : **30/30 requêtes SQL** exécutées en lecture seule.
 
 ## Suivi
