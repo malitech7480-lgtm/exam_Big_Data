@@ -55,52 +55,73 @@ st.set_page_config(
 
 def inject_css() -> None:
     st.markdown(
-        '''
-<style>
-:root{--bg:#f6f8fb;--surface:#ffffff;--text:#111827;--muted:#6b7280;--primary:#2563eb;--border:#e5e7eb;}
-.stApp{background:var(--bg);} .block-container{padding-top:1.2rem;max-width:1400px;padding-bottom:2rem;}
-[data-testid="stSidebar"]{background:#fbfcfe;border-right:1px solid var(--border);}
-[data-testid="stSidebar"] .block-container{padding-top:1rem;}
-.hero{background:linear-gradient(135deg,#1d4ed8 0%,#2563eb 50%,#3b82f6 100%);color:#fff;padding:26px 28px;border-radius:18px;margin-bottom:18px;box-shadow:0 10px 28px rgba(37,99,235,.18);}
-.hero h1{color:#fff;margin:0 0 6px 0;font-size:1.9rem;} .hero p{margin:0;color:rgba(255,255,255,.92);}
-.kpi-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:8px 0 18px 0;}
-.kpi{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;box-shadow:0 1px 2px rgba(16,24,40,.04);}
-.kpi .label{color:var(--muted);font-size:.82rem;margin-bottom:6px;} .kpi .value{color:var(--text);font-size:1.7rem;font-weight:700;line-height:1.1;}
-.kpi .hint{color:var(--muted);font-size:.75rem;margin-top:6px;}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px;}
-.badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:.72rem;font-weight:600;border:1px solid transparent;}
-.badge-ok{background:#ecfdf5;color:#166534;border-color:#bbf7d0;} .badge-info{background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;}
-.badge-warn{background:#fffbeb;color:#92400e;border-color:#fde68a;} .badge-danger{background:#fef2f2;color:#b91c1c;border-color:#fecaca;}
-.badge-muted{background:#f3f4f6;color:#374151;border-color:#e5e7eb;}
-div[data-testid="stForm"]{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;}
-div[data-testid="stDataFrame"]{border:1px solid var(--border);border-radius:12px;overflow:hidden;}
-div[data-testid="stMetric"]{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;}
-.stButton > button, .stFormSubmitButton > button{border-radius:10px;font-weight:600;min-height:2.5rem;}
-div[data-baseweb="input"] > div, div[data-baseweb="select"] > div, div[data-baseweb="base-input"] > textarea{border-radius:10px !important;}
-label[data-testid="stWidgetLabel"] p{font-size:.85rem;font-weight:600;color:#374151;}
-details[data-testid="stExpander"]{background:var(--surface);border:1px solid var(--border) !important;border-radius:12px;overflow:hidden;}
-div[data-testid="stAlert"]{border-radius:12px;}
-.login-wrap{max-width:480px;margin:1vh auto 0 auto;}
-.login-brand{text-align:center;margin-bottom:14px;}
-.login-brand .logo{width:54px;height:54px;border-radius:14px;background:#2563eb;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:1.2rem;margin-bottom:10px;box-shadow:0 8px 20px rgba(37,99,235,.22);}
-.login-brand h2{margin:0;font-size:1.55rem;color:#111827;} .login-brand p{margin:6px 0 0 0;color:var(--muted);font-size:.92rem;}
-.section-title{font-size:1rem;font-weight:700;color:var(--text);margin:0 0 8px 0;}
-.page-sub{color:var(--muted);font-size:.95rem;margin:-4px 0 14px 0;}
-.empty{background:var(--surface);border:1px dashed #d1d5db;border-radius:14px;padding:24px 16px;text-align:center;color:#374151;margin:8px 0;}
-.empty small{display:block;color:var(--muted);margin-top:4px;}
-@media (max-width:1100px){.kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
-@media (max-width:900px){.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
-@media (max-width:600px){.kpi-grid{grid-template-columns:1fr;}.hero h1{font-size:1.45rem;}.block-container{padding-left:.7rem;padding-right:.7rem;}}
-</style>
-''', unsafe_allow_html=True)
-
-
-def kpi_card(label:str, value:str, hint:str="") -> str:
-    h = f'<div class="hint">{html.escape(str(hint))}</div>' if hint else ""
-    return (
-        f'<div class="kpi"><div class="label">{html.escape(str(label))}</div>'
-        f'<div class="value">{html.escape(str(value))}</div>{h}</div>'
+        """
+        <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        :root { --navy:#0B1F33; --navy2:#132C45; --blue:#1E5EFF; --cyan:#06B6D4; --bg:#F6F8FB; --surface:#FFFFFF; --surface2:#F8FAFC; --border:#E6EAF0; --text:#111827; --muted:#6B7280; --success:#16A34A; --warn:#D97706; --danger:#DC2626; --shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06); --radius:14px; }
+        html, body, [class*="css"] { font-family: Inter, system-ui, -apple-system, sans-serif; }
+        .stApp { background: var(--bg); color: var(--text); }
+        .block-container { padding-top: 1.1rem; padding-bottom: 2rem; max-width: 1480px; }
+        [data-testid="stSidebar"] { background: linear-gradient(180deg, var(--navy) 0%, #091a2b 100%); border-right: 1px solid rgba(255,255,255,.06); }
+        [data-testid="stSidebar"] * { color: #E5EDF5; }
+        [data-testid="stSidebar"] .stCaption, [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { color:#B8C7D8 !important; }
+        [data-testid="stSidebar"] hr { border-color: rgba(255,255,255,.08); margin: .7rem 0; }
+        [data-testid="stSidebar"] .stRadio label { padding: .45rem .65rem; border-radius: 10px; margin: 1px 0; }
+        [data-testid="stSidebar"] .stRadio label:hover { background: rgba(255,255,255,.06); }
+        [data-testid="stSidebar"] .stRadio label:has(input:checked) { background: rgba(30,94,255,.22); color: #fff !important; }
+        .brand { padding: 8px 4px 14px 4px; border-bottom: 1px solid rgba(255,255,255,.08); margin-bottom: 10px; }
+        .brand-mark { display:flex; align-items:center; gap:10px; }
+        .brand-logo { width:38px; height:38px; border-radius:11px; background: linear-gradient(135deg,#1E5EFF,#06B6D4); display:flex; align-items:center; justify-content:center; font-weight:800; color:white; font-size:1rem; box-shadow:0 8px 20px rgba(30,94,255,.35); }
+        .brand-name { font-size:1rem; font-weight:800; color:#fff; line-height:1.1; }
+        .brand-sub { font-size:.72rem; color:#9FB2C7; margin-top:2px; }
+        .user-pill { background: rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:10px 12px; margin:10px 0 6px 0; }
+        .user-pill .name { font-weight:700; color:#fff; font-size:.88rem; }
+        .user-pill .email { color:#AFC0D2; font-size:.72rem; margin-top:2px; word-break:break-word; }
+        .topbar { background: var(--surface); border:1px solid var(--border); border-radius: 16px; padding: 16px 20px; box-shadow: var(--shadow); margin-bottom: 16px; display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+        .topbar-title { font-size:1.55rem; font-weight:800; color:var(--navy); line-height:1.2; margin:0; }
+        .topbar-sub { color:var(--muted); font-size:.9rem; margin-top:4px; }
+        .topbar-meta { text-align:right; color:var(--muted); font-size:.75rem; }
+        .kpi-grid { display:grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap:14px; margin: 10px 0 6px 0; }
+        @media (max-width: 1200px){ .kpi-grid{ grid-template-columns: repeat(3, minmax(0,1fr)); } }
+        @media (max-width: 700px){ .kpi-grid{ grid-template-columns: repeat(2, minmax(0,1fr)); } .topbar{flex-direction:column;} .topbar-meta{text-align:left;} }
+        .kpi-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:16px 16px 14px 16px; box-shadow:var(--shadow); min-height:104px; }
+        .kpi-label { font-size:.72rem; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.05em; }
+        .kpi-value { font-size:1.85rem; font-weight:800; color:var(--navy); margin-top:8px; line-height:1; }
+        .kpi-hint { font-size:.75rem; color:#7B8794; margin-top:8px; }
+        .card { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:18px 18px; box-shadow:var(--shadow); margin-bottom:14px; }
+        .card-title { font-size:.95rem; font-weight:800; color:var(--navy); margin-bottom:2px; }
+        .card-sub { font-size:.8rem; color:var(--muted); margin-bottom:12px; }
+        .badge { display:inline-block; padding:4px 10px; border-radius:999px; font-size:.68rem; font-weight:700; margin-right:4px; border:1px solid transparent; }
+        .badge-green { background:#ECFDF3; color:#166534; border-color:#BBF7D0; }
+        .badge-blue { background:#EFF6FF; color:#1D4ED8; border-color:#BFDBFE; }
+        .badge-orange { background:#FFF7ED; color:#C2410C; border-color:#FED7AA; }
+        .badge-red { background:#FEF2F2; color:#B91C1C; border-color:#FECACA; }
+        .badge-gray { background:#F3F4F6; color:#374151; border-color:#E5E7EB; }
+        .section-gap { height: 6px; }
+        .stButton > button[kind="primary"], .stButton > button[data-testid="stBaseButton-primary"] { background: var(--blue); border:1px solid var(--blue); color:white; border-radius:10px; font-weight:600; }
+        .stButton > button { border-radius:10px; font-weight:500; }
+        div[data-testid="stDataFrame"] { border:1px solid var(--border); border-radius:12px; overflow:hidden; background:#fff; }
+        .streamlit-expanderHeader { font-weight:700; color:var(--navy); }
+        div[data-testid="stMetric"] { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px 14px; box-shadow:var(--shadow); }
+        .login-wrap { max-width: 460px; margin: 4vh auto; }
+        .login-brand { text-align:center; margin-bottom: 18px; }
+        .login-logo { width:58px; height:58px; border-radius:18px; margin:0 auto 12px auto; background: linear-gradient(135deg,#1E5EFF,#06B6D4); display:flex; align-items:center; justify-content:center; font-weight:800; color:white; font-size:1.3rem; box-shadow:0 10px 28px rgba(30,94,255,.35); }
+        .muted { color: var(--muted); font-size:.86rem; }
+        .kanban-col { background:#F8FAFC; border:1px solid var(--border); border-radius:14px; padding:12px; min-height:120px; }
+        .kanban-head { font-size:.78rem; font-weight:800; color:var(--navy); text-transform:uppercase; letter-spacing:.04em; margin-bottom:10px; display:flex; justify-content:space-between; }
+        .kanban-card { background:#fff; border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:10px; box-shadow:0 1px 2px rgba(16,24,40,.04); }
+        .kanban-title { font-weight:700; font-size:.88rem; color:var(--text); margin-bottom:6px; }
+        .kanban-meta { font-size:.72rem; color:var(--muted); }
+        @media (max-width: 900px) { .block-container { padding-left:.8rem; padding-right:.8rem; } }
+        </style>
+        """,
+        unsafe_allow_html=True,
     )
+
+
+def kpi_card(label: str, value: str, hint: str = "") -> str:
+    return f"""<div class="kpi-card"><div class="kpi-label">{html.escape(str(label))}</div>
+    <div class="kpi-value">{html.escape(str(value))}</div><div class="kpi-hint">{html.escape(str(hint))}</div></div>"""
 
 
 def badge_html(text:str) -> str:
@@ -116,8 +137,11 @@ def badge_html(text:str) -> str:
 
 def page_header(title: str, caption: str = "") -> None:
     st.title(title)
-    if caption:
-        st.markdown(f'<div class="page-sub">{html.escape(str(caption))}</div>', unsafe_allow_html=True)
+    meta = f"{html.escape(str(st.session_state.user_role))} · {html.escape(str(st.session_state.user_prenom))} {html.escape(str(st.session_state.user_nom))}"
+    st.markdown(
+        f"""<div class="topbar"><div><div class="topbar-sub">{html.escape(str(caption))}</div></div>
+        <div class="topbar-meta">EXAM BIG DATA<br>{meta}</div></div>""",
+        unsafe_allow_html=True)
 
 
 def empty_state(message: str, hint: str = "") -> None:
@@ -635,7 +659,7 @@ def page_dashboard() -> None:
             df = pd.DataFrame([{"Statut": r[0], "Nombre": int(r[1])} for r in status_rows])
             fig = px.pie(df, names="Statut", values="Nombre", hole=0.55, color_discrete_sequence=chart_colors)
             fig.update_layout(margin=dict(t=10,b=10,l=10,r=10), height=300, legend_title_text="")
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width='stretch')
         else:
             st.info("Aucun projet dans votre périmètre.")
         st.markdown('</div>', unsafe_allow_html=True)
@@ -645,7 +669,7 @@ def page_dashboard() -> None:
             df = pd.DataFrame([{"Statut": r[0], "Nombre": int(r[1])} for r in task_status_rows])
             fig = px.bar(df, x="Statut", y="Nombre", color="Statut", color_discrete_sequence=chart_colors, text="Nombre")
             fig.update_layout(margin=dict(t=10,b=10,l=10,r=10), height=300, showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width='stretch')
         else:
             st.info("Aucune tâche visible.")
         st.markdown('</div>', unsafe_allow_html=True)
@@ -658,7 +682,7 @@ def page_dashboard() -> None:
             fig = px.bar(df, x="Avancement %", y="Projet", orientation="h", text="Avancement %", color="Avancement %",
                          color_continuous_scale=["#EF4444","#F59E0B","#22C55E"], range_x=[0,100])
             fig.update_layout(margin=dict(t=10,b=10,l=10,r=10), height=320, coloraxis_showscale=False)
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width='stretch')
         else:
             st.info("Aucune donnée d'avancement disponible.")
         st.markdown('</div>', unsafe_allow_html=True)
@@ -668,7 +692,7 @@ def page_dashboard() -> None:
             df = pd.DataFrame([{"Date": pd.to_datetime(r[0]), "Activités": int(r[1])} for r in activity_rows])
             fig = px.area(df, x="Date", y="Activités", markers=True, color_discrete_sequence=["#00B4D8"])
             fig.update_layout(margin=dict(t=10,b=10,l=10,r=10), height=320)
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width='stretch')
         else:
             st.info("Aucune activité enregistrée sur les 30 derniers jours.")
         st.markdown('</div>', unsafe_allow_html=True)
@@ -680,7 +704,7 @@ def page_dashboard() -> None:
             df = pd.DataFrame([{"Membre": str(r[0]), "Tâches": int(r[1])} for r in workload_rows])
             fig = px.bar(df, x="Membre", y="Tâches", color_discrete_sequence=["#0A2540"], text="Tâches")
             fig.update_layout(margin=dict(t=10,b=10,l=10,r=10), height=300)
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width='stretch')
         else:
             st.info("Aucune affectation active.")
         st.markdown('</div>', unsafe_allow_html=True)
@@ -690,7 +714,7 @@ def page_dashboard() -> None:
             df = pd.DataFrame([{"Organisation": str(r[0]), "Projets": int(r[1])} for r in org_project_rows])
             fig = px.pie(df, names="Organisation", values="Projets", hole=0.45, color_discrete_sequence=chart_colors)
             fig.update_layout(margin=dict(t=10,b=10,l=10,r=10), height=300, legend_title_text="")
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width='stretch')
         else:
             st.info("Aucune donnée organisation/projet.")
         st.markdown('</div>', unsafe_allow_html=True)
@@ -2773,52 +2797,38 @@ PAGES = {
 def render_sidebar() -> str:
     with st.sidebar:
         st.markdown(
-            f"""<div style="padding:6px 2px 10px 2px;">
-            <div style="font-size:1.05rem;font-weight:800;color:#111827;">Gestion Projets</div>
-            <div style="font-size:.8rem;color:#6b7280;margin-top:2px;">Plateforme BD1</div>
-            </div>""", unsafe_allow_html=True)
+            """<div class="brand"><div class="brand-mark"><div class="brand-logo">EB</div>
+            <div><div class="brand-name">EXAM BIG DATA</div><div class="brand-sub">Plateforme de gestion de projets</div></div></div></div>""",
+            unsafe_allow_html=True)
         st.markdown(
-            f"**{html.escape(str(st.session_state.user_prenom))} {html.escape(str(st.session_state.user_nom))}**"
-        )
-        st.caption(f"{st.session_state.user_email}")
+            f"""<div class="user-pill"><div class="name">{html.escape(str(st.session_state.user_prenom))} {html.escape(str(st.session_state.user_nom))}</div>
+            <div class="email">{html.escape(str(st.session_state.user_email))}</div></div>""", unsafe_allow_html=True)
         st.markdown(badge_html(st.session_state.user_role), unsafe_allow_html=True)
         db = get_session()
         try:
             org_ids = svc.user_org_ids(db, current_uid())
             if org_ids:
-                orgs = db.execute(
-                    text("SELECT nom FROM organisation WHERE id_organisation IN " +
-                         svc.sql_id_list(org_ids) + " ORDER BY nom")
-                ).fetchall()
-                st.caption("Organisations : " + ", ".join(o[0] for o in orgs))
+                orgs = db.execute(text("SELECT nom FROM organisation WHERE id_organisation IN " + svc.sql_id_list(org_ids) + " ORDER BY nom")).fetchall()
+                orgs_label = ", ".join(o[0] for o in orgs)
             else:
-                st.caption("Organisations : " + ("toutes (accès administrateur)" if is_admin() else "aucune"))
-            notifications = db.execute(
-                text(
-                    "SELECT COUNT(*) FROM notification WHERE id_utilisateur=:uid AND statut_lecture='NON_LU'"
-                ),
-                {"uid": current_uid()},
-            ).scalar() or 0
+                orgs_label = "Toutes (accès admin)" if is_admin() else "Aucune organisation"
+            notifications = db.execute(text("SELECT COUNT(*) FROM notification WHERE id_utilisateur=:uid AND statut_lecture='NON_LU'"), {"uid": current_uid()}).scalar() or 0
         except Exception:
+            orgs_label = "-"
             notifications = 0
         finally:
             db.close()
-        if notifications:
-            st.caption(f"🔔 {int(notifications)} notification(s) non lue(s)")
-        menu = [
-            "Tableau de bord", "Équipes", "Projets", "Tâches",
-            "Activités / Journal", "Documents", "Notifications", "Changer mot de passe",
-        ]
+        st.caption(f"Espace : {orgs_label}")
+        menu = ["Tableau de bord", "Projets", "Tâches", "Équipes", "Documents", "Activités / Journal", "Notifications"]
         if is_admin():
-            menu.insert(1, "Organisations")
-            menu.append("Utilisateurs (admin)")
-            menu.append("Journal d'audit")
-        page = st.radio("Menu", menu, label_visibility="collapsed")
-        st.divider()
-        if st.button("Déconnexion", width="stretch"):
-            logout()
-        st.caption("BD1 — M1 IA & Data Science — DIT")
+            menu += ["Organisations", "Utilisateurs (admin)", "Journal d'audit"]
+        menu += ["Changer mot de passe"]
+        labels = {n: (f"{n} ({int(notifications)})" if n == "Notifications" and int(notifications) > 0 else n) for n in menu}
+        page = st.radio("Navigation", menu, key="menu", format_func=lambda x: labels.get(x, x))
+        st.markdown("<hr>", unsafe_allow_html=True)
         st.caption(f"Version : {APP_BUILD_VERSION}")
+        if st.button("Déconnexion", width='stretch'):
+            logout_user()
     return page
 
 
