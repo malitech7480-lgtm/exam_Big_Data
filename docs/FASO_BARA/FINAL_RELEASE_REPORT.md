@@ -1,30 +1,45 @@
----
-noteId: "76ffbaa2f9af11f19e1eeb5657188fa5"
-tags: []
+# Rapport final — FASO-BARA
 
----
+## 1. Résumé exécutif
+FASO-BARA (Python/Streamlit/MySQL) est fonctionnel en local/CI avec branding professionnel, auth sécurisée, onboarding d'espace, RBAC serveur, isolation multi-tenant testée, Kanban persistant, dashboard/rappports sur données réelles et documentation complète. La validation publique interactive complète et l'intégration MySQL réelle restent limitées par accès/infra.
 
-# Rapport final — FASO-BARA (état honnête)
+## 2. Transformation réalisée
+- Branding FASO-BARA (UI, login public, sidebar, README/docs).
+- Auth: inscription MEMBRE, auto-login compte actif, déconnexion purge session, expiration 8h, throttle/validation.
+- SaaS: page Mon espace (création organisation + équipe + rattachement, promotion MEMBRE->CHEF_PROJET sûre).
+- Multi-tenant: garde-fous `require_org_access`/`assert_same_org`, contrôles existants conservés.
+- Tâches: Kanban visuel + déplacement de statut persistant (avec contrôle permission + audit).
+- Docs/tests: rapports FASO-BARA 00-13 + guides utilisateur/admin/déploiement/config/backup.
 
-## Résumé
-- Audit réalisé (code/DB/tests/config). Rebranding visible effectué vers FASO-BARA (UI Streamlit + template Flask).
-- Auth corrigée: auto-login après inscription active (rôle MEMBRE serveur), déconnexion purge session. 
-- Exigences académiques conservées (voir matrice).
+## 3. Architecture finale
+Streamlit UI + services.py (RBAC/validation/audit/SQL paramétré) + Flask socle + MySQL InnoDB. Isolation logique par organisation.
 
-## Tests exécutés
-- `python3 -m py_compile streamlit_app.py` : PASS.
-- `python3 -m pytest -q` : 27 passed, 3 skipped, 0 failed.
-- Skips: `tests/test_mysql_integration.py` (3) — pas de base MySQL `_test` dédiée/autorisée.
+## 4. Fonctionnalités
+- Opérationnelles: auth, espace, organisations/équipes/projets/tâches/affectations/commentaires/documents/notifications/dashboard/recherche/rapports/audit.
+- Blocages externes: validation publique propriétaire, MySQL intégration dédiée, rotation secrets, email reset.
 
-## Déploiement
-- Branche `main`, commits poussés. CI GitHub Actions verte (dernier commit auth/rebrand en cours de vérification).
-- URL publique: https://exambigdata-uynwbb3dfyjkpo4hrnpqpn.streamlit.app/ (répond). 
-- Vérification visuelle/E2E publique post-dernier déploiement: NOT TESTED.
-- Accès dashboard owner Streamlit/logs/secrets: BLOCKED.
+## 5. Design
+Landing/login premium, navigation cohérente, sidebar/topbar, Kanban, badges KPI. Responsive partiel (CSS Streamlit) — validation mobile réelle NOT TESTED.
 
-## Sécurité
-- RBAC serveur, hash mots de passe, validation mdp/docs, audit SHA-256, throttle login.
-- Aucun secret commité. Rotation des secrets historiquement exposés: BLOCKED (action humaine).
+## 6. Sécurité
+Hash mdp, RBAC serveur, isolation tenant, audit hash-chain, throttle login, validation uploads, pas de secrets suivis. Risque résiduel: secrets historiques exposés à rotation.
 
-## Verdict
-`READY WITH RESERVATIONS` — fonctionnalités cœur + tests locaux/CI OK, mais validation publique interactive complète, intégration MySQL réelle et rotation secrets/access owner non réalisées.
+## 7. Tests
+- `python3 -m py_compile streamlit_app.py services.py` PASS
+- `python3 -m pytest -q` **36 passed, 3 skipped, 0 failed**
+- Skips: 3 tests MySQL intégration (pas de `TEST_MYSQL_URL` base `_test`).
+
+## 8. Git/CI
+Branche `main`. Commits livrés: `b0378d1`, `80772ad`, `a399eab`, `f80f567` + commit final de cette mission. CI GitHub Actions SUCCESS sur commits précédents; dernier commit à vérifier après push.
+
+## 9. Déploiement
+URL publique: https://exambigdata-uynwbb3dfyjkpo4hrnpqpn.streamlit.app/ (connue). Validation interactive post-déploiement final: NOT TESTED (pas d'accès owner/credentials d'écriture safe). Aucune modification prod DB.
+
+## 10. Exigences académiques
+Conservées (voir `ACADEMIC_COMPLIANCE.md` et matrice LIVRABLES_BD1).
+
+## 11. Limites
+Pas d'email reset, pas de paiement réel, pas d'E2E public certifié, pas de tests MySQL dédiés, secrets historiques à rotation (action humaine).
+
+## 12. Verdict
+`READY WITH RESERVATIONS`

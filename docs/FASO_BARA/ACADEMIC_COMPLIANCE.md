@@ -1,13 +1,19 @@
----
-noteId: "76ffbaa0f9af11f19e1eeb5657188fa5"
-tags: []
-
----
-
 # Conformité académique
 
-Le projet conserve les livrables et exigences BD1/M1 IA & Data Science (DIT): analyse besoin, MCD/MLD/MPD, dictionnaire, contraintes, UC, 30 requêtes SQL, maquettes, application fonctionnelle, rôles Admin/Chef/Membre, gestion organisations/équipes/projets/tâches/activités/documents/notifications.
+## Contexte
+Projet BD1 — M1 IA & Data Science (DIT). Les livrables académiques sont conservés dans `LIVRABLES_BD1/`.
 
-Référence détaillée: `LIVRABLES_BD1/MATRICE_CONFORMITE_SUJET.md` et `docs/FASO_BARA/01_EXIGENCES_PROFESSEUR.md`.
+## Matrice synthétique
+| Exigence | Preuve | Statut |
+|---|---|---|
+| Analyse besoin | `LIVRABLES_BD1/03_DOSSIER_TECHNIQUE/01_ETUDE_BESOIN_ANALYSE.md` | PASS |
+| MCD/MLD/MPD/dictionnaire | `LIVRABLES_BD1/04_MODELISATION/*`, `03_DOSSIER_TECHNIQUE/*`, `06_SQL/*` | PASS |
+| 30 requêtes SQL | `LIVRABLES_BD1/06_SQL/30_REQUETES_BD1.sql` | PASS |
+| Contraintes/règles | SQL + `services.py` + tests | PASS |
+| Cas d'utilisation | `LIVRABLES_BD1/04_MODELISATION/UML/use_case_description.md` | PASS |
+| Application fonctionnelle | `streamlit_app.py`, `app/`, tests | PASS (local/CI) |
+| Rôles Admin/Chef/Membre | services + UI + tests | PASS |
+| CRUD métier complet | UI + services + DB | PASS |
+| Déploiement public | URL Streamlit Cloud | PARTIAL (validation interactive owner limitée) |
 
-Le rebranding en **FASO-BARA** est une évolution de présentation/produit; les artefacts académiques historiques sont conservés.
+Le rebranding FASO-BARA est une évolution professionnelle; les artefacts académiques restent identifiables.

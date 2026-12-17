@@ -385,15 +385,35 @@ def _set_authenticated_session(row, db=None) -> None:
 
 
 def login_view() -> None:
+    st.markdown(
+        f"""
+        <div style="background:linear-gradient(135deg,#0B1F33 0%,#163A5F 55%,#1E5EFF 100%);border-radius:20px;padding:28px 28px 22px 28px;color:#fff;margin-bottom:14px;box-shadow:0 10px 30px rgba(11,31,51,.18);">
+          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+            <div style="width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#1E5EFF,#06B6D4);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.1rem;">FB</div>
+            <div>
+              <div style="font-size:1.8rem;font-weight:800;line-height:1.1;">FASO-BARA</div>
+              <div style="color:#D7E6F7;margin-top:4px;">Organisez. Collaborez. Avancez.</div>
+            </div>
+          </div>
+          <p style="margin:14px 0 0 0;color:#D7E6F7;max-width:900px;line-height:1.6;">Plateforme collaborative de gestion du travail, des projets, des équipes et des organisations. Centralisez vos espaces, suivez vos tâches, collaborez en sécurité et pilotez l'avancement avec des indicateurs réels.</p>
+          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px;">
+            <div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;"><div style="font-weight:700;">Espaces & organisations</div><div style="font-size:.8rem;color:#D7E6F7;margin-top:4px;">Données isolées par organisation.</div></div>
+            <div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;"><div style="font-weight:700;">Projets & tâches</div><div style="font-size:.8rem;color:#D7E6F7;margin-top:4px;">Planification, statuts, priorités, Kanban.</div></div>
+            <div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;"><div style="font-weight:700;">Collaboration</div><div style="font-size:.8rem;color:#D7E6F7;margin-top:4px;">Commentaires, documents, notifications.</div></div>
+            <div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;"><div style="font-weight:700;">Sécurité</div><div style="font-size:.8rem;color:#D7E6F7;margin-top:4px;">RBAC, audit, sessions protégées.</div></div>
+          </div>
+          <div style="margin-top:10px;font-size:.72rem;color:#C7D8EA;">Version : {html.escape(APP_BUILD_VERSION)} · Démo/production: utilisez des comptes autorisés. Aucune donnée fictive n'est affichée.</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     left, center, right = st.columns([1, 1.6, 1])
     with center:
         st.markdown(
             f"""<div class="login-brand">
                 <div class="logo">FB</div>
-                <h2>FASO-BARA</h2>
-                <p>Organisez. Collaborez. Avancez.</p>
-                <p style="margin-top:4px;font-size:.82rem;color:#6b7280;">Plateforme collaborative de gestion du travail, des projets et des équipes</p>
-                <p style="margin-top:8px;font-size:.72rem;color:#6b7280;">Version : {APP_BUILD_VERSION}</p>
+                <h2>Accès sécurisé</h2>
+                <p>Connectez-vous ou créez votre compte pour accéder à votre espace FASO-BARA.</p>
             </div>""",
             unsafe_allow_html=True,
         )
@@ -1819,6 +1839,43 @@ def page_taches() -> None:
 
     if not taches:
         return
+
+    # Kanban (persistant: changement de statut réel)
+    st.subheader("Vue Kanban")
+    kanban_source = filtered
+    cols = st.columns(4)
+    for i, status in enumerate(svc.TASK_STATUS):
+        with cols[i]:
+            items = [x for x in kanban_source if x[6] == status]
+            cards = [f"<div class='kanban-card'><div class='kanban-title'>#{int(x[0])} {html.escape(str(x[1]))}</div><div class='kanban-meta'>{html.escape(str(x[9]))}<br>Priorité: {html.escape(str(x[7]))} · {as_float(x[5]):.0f}%</div></div>" for x in items[:20]]
+            more = f"<div class='kanban-meta'>+{len(items)-20} autres</div>" if len(items) > 20 else ""
+            empty = "<div class='kanban-meta'>Aucune tâche</div>"
+            st.markdown(f"<div class='kanban-col'><div class='kanban-head'><span>{html.escape(status.replace('_',' '))}</span><span>{len(items)}</span></div>{''.join(cards) or empty}{more}</div>", unsafe_allow_html=True)
+    with st.expander("Déplacer une tâche (Kanban)"):
+        movable = [x for x in taches if int(x[0]) in manageable_task_ids or int(x[0]) in contributable_task_ids]
+        if movable:
+            with st.form("kanban_move_form"):
+                k_task = st.selectbox("Tâche", options=[(x[0], f"#{x[0]} {x[1]} ({x[6]})") for x in movable], format_func=lambda x: x[1], key="kanban_task")
+                k_status = st.selectbox("Nouveau statut", svc.TASK_STATUS, key="kanban_status")
+                k_submit = st.form_submit_button("Déplacer")
+            if k_submit:
+                db = get_session()
+                try:
+                    task_obj = next(x for x in taches if int(x[0]) == int(k_task[0]))
+                    if not (can_manage_task(db, int(task_obj[0])) or can_contribute_task(db, int(task_obj[0]))):
+                        raise svc.PermissionDenied("Action non autorisée.")
+                    db.execute(text("UPDATE tache SET statut=:st WHERE id_tache=:id"), {"st": k_status, "id": int(task_obj[0])})
+                    svc.log_activity(db, int(task_obj[0]), uid, "MISE_A_JOUR_STATUT", f"Statut changé via Kanban: {task_obj[6]} -> {k_status}.")
+                    audit_event(db, "TASK_UPDATED", "TACHE", entity_type="tache", entity_id=int(task_obj[0]), organization_id=svc.project_org_id(db, int(task_obj[8])), description=f"Déplacement Kanban: {task_obj[6]} -> {k_status}.", old_values={"statut": task_obj[6]}, new_values={"statut": k_status})
+                    db.commit()
+                    st.success("Tâche déplacée.")
+                    st.rerun()
+                except Exception as ex:
+                    db.rollback(); show_error("Déplacement impossible.", ex)
+                finally:
+                    db.close()
+        else:
+            st.caption("Aucune tâche déplaçable avec vos droits.")
 
     editable_manage = [t for t in taches if int(t[0]) in manageable_task_ids]
     if editable_manage:
