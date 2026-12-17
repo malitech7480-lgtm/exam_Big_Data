@@ -26,7 +26,7 @@ tags: []
 | 10 requêtes SQL intermédiaires | PASS | `06_REQUETES_SQL/30_REQUETES_FASO_BARA.sql` | I01-I10. |
 | 10 requêtes SQL avancées | PASS | `06_REQUETES_SQL/30_REQUETES_FASO_BARA.sql` | A01-A10. |
 | Explication requêtes | PASS | `06_REQUETES_SQL/EXPLICATION_REQUETES.md` | Objectif/résultat attendu. |
-| Quelques écrans (screening) | PASS (maquettes) | `07_SCREENING/README.md`, `06_INTERFACES/maquettes/` (10 écrans) | Maquettes HTML fidèles; captures live non générées (voir réserves). |
+| Quelques écrans (screening) | PASS (maquettes UI) | `07_SCREENING/README.md`, `07_SCREENING/EXPORTS/SVG/` (19), `EXPORTS/PNG/`, `EXPORTS/PDF/FASO-BARA_MAQUETTES_UI_GROUPE8.pdf` | Maquettes UI vectorielles + design system + 3 parcours. Fichier Figma cloud natif: BLOCKED (pas d'accès). Maquettes HTML historiques conservées. |
 | Document de présentation PDF/Word max 10 pages | PASS | `01_PRESENTATION/08_GROUPE8_FASO_BARA_PRESENTATION.pdf`, `.docx` | Nom inclut groupe 8/projet. PDF 4 pages (<=10). |
 | Dossier de modélisation / MCD image ou PDF | PASS | `03_DIAGRAMMES/MCD.pdf`, `MCD.png` | Présents. |
 | Fichier SQL des requêtes | PASS | `06_REQUETES_SQL/30_REQUETES_FASO_BARA.sql` | 30 requêtes. |

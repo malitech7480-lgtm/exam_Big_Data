@@ -32,11 +32,18 @@ tags: []
 - Dictionnaire ↔ MPD : OK (noyau + extensions document_blob/audit_log/login_attempt).
 - Requêtes ↔ MPD : OK (tables/colonnes existantes, MySQL, lecture seule).
 
+## Mise à jour screening (livraison finale)
+- 19 écrans UI vectoriels (SVG) + 19 PNG + PDF multi-pages produits dans `LIVRABLES_BD1/07_SCREENING/EXPORTS/`.
+- Design system, inventaire, 3 parcours, guide prototype/import Figma ajoutés.
+- Fichier Figma cloud natif: **BLOCKED** (aucun token/connecteur/session Figma). Procédure d’import documentée.
+- Maquettes HTML historiques conservées; aucune capture live fictive.
+
 ## Limites honnêtes
-- Captures d’écran live du déploiement public non produites automatiquement (pas de Playwright navigateur installé ici; accès propriétaire non disponible). Les maquettes HTML sont fournies.
+- Fichier Figma natif cloud non créé (BLOCKED par absence d’accès Figma).
+- Captures d’écran live du déploiement public non produites automatiquement.
 - Tests MySQL intégration dédiés non exécutés (pas de base `_test`).
 - Validation interactive publique non réalisée dans cette passe.
 - Aucun changement applicatif/DB production effectué.
 
 ## Verdict
-**READY WITH RESERVATIONS** — livrables académiques complets et cohérents livrés; réserves limitées à la validation publique propriétaire et captures live non automatisées.
+**READY WITH RESERVATIONS** — livrables académiques complets et cohérents livrés; screening UX/UI fourni (SVG/PNG/PDF) mais fichier Figma cloud natif bloqué par accès manquant.

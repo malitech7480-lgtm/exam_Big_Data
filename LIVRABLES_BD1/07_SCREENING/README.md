@@ -1,24 +1,31 @@
----
-noteId: "7e00c911f9ba11f19e1eeb5657188fa5"
-tags: []
+# 07 — Screening / Maquettes UI — FASO-BARA (Groupe 8)
 
----
+**Projet :** FASO-BARA — *Organisez. Collaborez. Avancez.*  
+**Équipe :** Groupe 8 — Alpha Abdoulaye LANSAR, Zakaria LOURÉ  
+**Contexte :** DIT, Master 1 IA & Data Science, BD1, 2026.
 
-# Screening — Écrans FASO-BARA
+## Statut Figma (honnête)
+- **Fichier Figma natif cloud :** BLOCKED (aucun accès/token/connecteur Figma disponible dans l'environnement).
+- **Livrable fourni :** maquettes UI vectorielles éditables (SVG) + PNG + PDF + design system + parcours + guide d'import Figma.
 
-Écrans fournis comme maquettes HTML statiques (ouvrables dans un navigateur) dans `../06_INTERFACES/maquettes/`. Elles représentent fidèlement les modules du prototype FASO-BARA.
+Voir : [`FIGMA/LIEN_FIGMA.md`](FIGMA/LIEN_FIGMA.md).
 
-| Fichier | Écran | Acteur | Objectif |
-|---|---|---|---|
-| 01_connexion.html | Connexion/Inscription | Tous | Accès sécurisé |
-| 02_dashboard.html | Tableau de bord | Tous | Indicateurs et synthèse |
-| 03_organisations_equipes.html | Organisations/Équipes | Admin/Chef | Structure organisationnelle |
-| 04_projets.html | Projets | Chef/Admin | Gestion des projets |
-| 05_taches.html | Tâches/Kanban | Chef/Membre | Suivi des tâches |
-| 06_activites.html | Activités/Commentaires | Membre/Chef | Journal et échanges |
-| 07_documents.html | Documents | Membre/Chef | Pièces jointes |
-| 08_notifications.html | Notifications | Tous | Alertes |
-| 09_utilisateurs_admin.html | Utilisateurs | Admin | Administration comptes |
-| 10_mot_de_passe.html | Mot de passe | Tous | Gestion du compte |
+## Contenu
+- [`FIGMA/`](FIGMA/) : lien/statut Figma, design system, guide prototype, inventaire.
+- [`EXPORTS/SVG/`](EXPORTS/SVG/) : 19 écrans vectoriels (éditions/import Figma).
+- [`EXPORTS/PNG/`](EXPORTS/PNG/) : 19 exports PNG HD.
+- [`EXPORTS/PDF/FASO-BARA_MAQUETTES_UI_GROUPE8.pdf`](EXPORTS/PDF/FASO-BARA_MAQUETTES_UI_GROUPE8.pdf) : livrable PDF multi-pages.
+- [`SOURCES/`](SOURCES/) : sources SVG éditables.
+- [`PARCOURS/`](PARCOURS/) : 3 parcours utilisateurs.
+- [`RAPPORT_VALIDATION_SCREENING.md`](RAPPORT_VALIDATION_SCREENING.md).
 
-> Limite de l’environnement: captures PNG automatiques du site déployé non générées ici (pas de navigateur Playwright installé + pas d’accès authentifié propriétaire). Les maquettes HTML sont les livrables visuels vérifiables localement.
+## Écrans couverts (19)
+Connexion (desktop/tablette/mobile + erreur), inscription (desktop + succès), onboarding espace, dashboard (desktop/tablette/mobile), organisations/équipes, projets, tâches Kanban (desktop/tablette/mobile), détail tâche/commentaires, documents, notifications, administration + audit.
+
+## Distinction des livrables
+- **Maquettes UI conception (ce dossier)** : écrans de design/prototype (données fictives de démonstration).
+- **Maquettes HTML historiques** : `../06_INTERFACES/maquettes/` (conservées).
+- **Captures live application** : non incluses ici ; l'application réelle FASO-BARA est séparée.
+
+## Note
+Aucune modification de l'application FASO-BARA, de la base MySQL ni des modules métier n'a été effectuée pour cette livraison.

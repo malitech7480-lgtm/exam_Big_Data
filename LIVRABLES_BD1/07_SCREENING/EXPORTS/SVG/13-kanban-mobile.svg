@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+<rect x="0" y="0" width="390" height="844" rx="0" fill="#F6F8FB"/>
+<rect x="0" y="0" width="390" height="72" rx="0" fill="#0B1F33"/>
+<text x="20" y="42" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="#FFF" text-anchor="start">Tâches — Kanban</text>
+<text x="20" y="90" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" fill="#0B1F33" text-anchor="start">A FAIRE</text>
+<rect x="20" y="104" width="350" height="76" rx="12" fill="#FFF" stroke="#E6EAF0" stroke-width="1"/>
+<text x="36" y="132" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827" text-anchor="start">Configurer CI</text>
+<text x="36" y="156" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="400" fill="#6B7280" text-anchor="start">HAUTE · A. Diallo</text>
+<rect x="20" y="192" width="350" height="76" rx="12" fill="#FFF" stroke="#E6EAF0" stroke-width="1"/>
+<text x="36" y="220" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827" text-anchor="start">Rédiger tests</text>
+<text x="36" y="244" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="400" fill="#6B7280" text-anchor="start">MOYENNE · M. Sow</text>
+<text x="20" y="290" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" fill="#0B1F33" text-anchor="start">EN COURS</text>
+<rect x="20" y="304" width="350" height="76" rx="12" fill="#FFF" stroke="#E6EAF0" stroke-width="1"/>
+<text x="36" y="332" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827" text-anchor="start">Maquettes UI</text>
+<text x="36" y="356" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="400" fill="#6B7280" text-anchor="start">HAUTE · A. Diallo</text>
+<rect x="20" y="392" width="350" height="76" rx="12" fill="#FFF" stroke="#E6EAF0" stroke-width="1"/>
+<text x="36" y="420" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827" text-anchor="start">API notifications</text>
+<text x="36" y="444" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="400" fill="#6B7280" text-anchor="start">MOYENNE · Z. Louré</text>
+<text x="20" y="490" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" font-weight="700" fill="#0B1F33" text-anchor="start">TERMINE</text>
+<rect x="20" y="504" width="350" height="76" rx="12" fill="#FFF" stroke="#E6EAF0" stroke-width="1"/>
+<text x="36" y="532" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827" text-anchor="start">Analyse besoin</text>
+<text x="36" y="556" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="400" fill="#6B7280" text-anchor="start">HAUTE · Équipe</text>
+<rect x="20" y="592" width="350" height="76" rx="12" fill="#FFF" stroke="#E6EAF0" stroke-width="1"/>
+<text x="36" y="620" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#111827" text-anchor="start">MCD/MLD</text>
+<text x="36" y="644" font-family="DejaVu Sans, Arial, sans-serif" font-size="10" font-weight="400" fill="#6B7280" text-anchor="start">MOYENNE · Z. Louré</text>
+<text x="195.0" y="830" font-family="DejaVu Sans, Arial, sans-serif" font-size="9" font-weight="400" fill="#9CA3AF" text-anchor="middle">Prototype visuel Kanban — Groupe 8 DIT</text>
+</svg>

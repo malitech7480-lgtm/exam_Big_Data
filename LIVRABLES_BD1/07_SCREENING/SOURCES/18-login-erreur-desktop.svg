@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+<rect width="1440" height="900" fill="#F6F8FB"/>
+<rect x="490" y="110" width="36" height="36" rx="10" fill="#243B53"/><text x="508" y="133" font-family="DejaVu Sans, Arial" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">FB</text>
+<text x="538" y="134" font-family="DejaVu Sans, Arial" font-size="16" font-weight="700" fill="#111827">FASO-BARA</text>
+<text x="490" y="202" font-family="DejaVu Sans, Arial" font-size="34" font-weight="700" fill="#111827">Bienvenue sur FASO-BARA</text>
+<text x="490" y="232" font-family="DejaVu Sans, Arial" font-size="14" fill="#6B7280">Connectez-vous à votre espace de travail.</text>
+<text x="490" y="270" font-family="DejaVu Sans, Arial" font-size="13" font-weight="700" fill="#111827">Connexion</text><line x1="490" y1="280" x2="562" y2="280" stroke="#243B53" stroke-width="2"/>
+<text x="586" y="270" font-family="DejaVu Sans, Arial" font-size="13" fill="#6B7280">Créer un compte</text><line x1="490" y1="280" x2="950" y2="280" stroke="#E6EAF0"/>
+<rect x="490" y="304" width="460" height="340" rx="14" fill="#FFFFFF" stroke="#E6EAF0"/>
+<rect x="514" y="328" width="412" height="44" rx="10" fill="#FEF2F2" stroke="#FECACA"/>
+<text x="534" y="355" font-family="DejaVu Sans, Arial" font-size="12" fill="#B91C1C">Identifiants invalides ou compte désactivé.</text>
+<text x="514" y="402" font-family="DejaVu Sans, Arial" font-size="12" font-weight="600" fill="#111827">Email</text>
+<rect x="514" y="410" width="412" height="48" rx="10" fill="#FFFFFF" stroke="#DC2626"/>
+<text x="528" y="439" font-family="DejaVu Sans, Arial" font-size="14" fill="#111827">aminata@fasobara.sn</text>
+<text x="514" y="486" font-family="DejaVu Sans, Arial" font-size="12" font-weight="600" fill="#111827">Mot de passe</text>
+<rect x="514" y="494" width="412" height="48" rx="10" fill="#FFFFFF" stroke="#DC2626"/>
+<text x="528" y="523" font-family="DejaVu Sans, Arial" font-size="14" fill="#111827">••••••••</text>
+<rect x="514" y="570" width="412" height="48" rx="10" fill="#1E5EFF"/>
+<text x="720" y="599" font-family="DejaVu Sans, Arial" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle">Se connecter</text>
+<text x="720" y="700" font-family="DejaVu Sans, Arial" font-size="11" fill="#9CA3AF" text-anchor="middle">© 2026 FASO-BARA</text>
+<text x="720" y="876" font-family="DejaVu Sans, Arial" font-size="10" fill="#9CA3AF" text-anchor="middle">État erreur — Prototype UX/UI Groupe 8 DIT — Données fictives</text>
+</svg>

@@ -28,7 +28,7 @@
 | [04_MODELISATION](04_MODELISATION/) | MCD, MLD, MPD, dictionnaire, contraintes, règles |
 | [05_CAS_UTILISATION](05_CAS_UTILISATION/) | Cas d’utilisation + diagramme use case |
 | [06_REQUETES_SQL](06_REQUETES_SQL/) | 30 requêtes SQL + explication |
-| [07_SCREENING](07_SCREENING/) | Index des écrans (maquettes HTML) |
+| [07_SCREENING](07_SCREENING/) | Maquettes UI (SVG/PNG/PDF), design system, parcours, guide import Figma |
 | [08_PERSPECTIVES](08_PERSPECTIVES/) | Améliorations futures |
 | [09_CONFORMITE](09_CONFORMITE/) | Matrice de conformité + rapport d’audit final |
 | [10_ANNEXES](10_ANNEXES/) | Annexes |
@@ -40,3 +40,5 @@
 
 ## Note de transparence
 Le sujet précise que le travail est principalement de modélisation (implémentation non exigée). FASO-BARA est un prototype fonctionnel cohérent avec le modèle, présenté comme valeur ajoutée.
+
+**Screening/Figma :** aucun fichier Figma cloud natif n’a pu être créé sans accès Figma (BLOCKED). Des maquettes SVG/PNG/PDF éditables + design system + parcours sont fournies dans `07_SCREENING/` avec procédure d’import Figma.
