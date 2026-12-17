@@ -389,7 +389,7 @@ def login_view() -> None:
     with center:
         st.markdown(
             f"""<div class="login-brand">
-                <div class="logo">GP</div>
+                <div class="logo">FB</div>
                 <h2>FASO-BARA</h2>
                 <p>Organisez. Collaborez. Avancez.</p>
                 <p style="margin-top:4px;font-size:.82rem;color:#6b7280;">Plateforme collaborative de gestion du travail, des projets et des équipes</p>

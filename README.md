@@ -1,16 +1,15 @@
-# Plateforme nationale de gestion des projets, tâches et activités — BD1
+# FASO-BARA — Plateforme collaborative de gestion du travail
 
-Projet académique M1 IA & Data Science (DIT). Application web de gestion collaborative
-d’organisations, équipes, projets, tâches, activités, documents et notifications.
+> Organisez. Collaborez. Avancez.
+
+FASO-BARA est l'évolution produit/professionnelle du projet académique M1 IA & Data Science (DIT, BD1) : une application web de gestion collaborative d’organisations, équipes, projets, tâches, activités, documents et notifications.
 
 - **Interface principale** : Streamlit (`streamlit_app.py`), multi-organisations, RBAC.
-- **Socle Flask complémentaire** : authentification, dashboard, changement de mot de passe,
-  CSRF et en-têtes de sécurité (`app/`).
+- **Socle Flask complémentaire** : authentification, dashboard, changement de mot de passe, CSRF et en-têtes de sécurité (`app/`).
 - **Base** : MySQL / FreeDB (`PyMySQL`), schémas SQL dans `LIVRABLES_BD1/06_SQL/`.
-- **Journal d'audit** : traçabilité centralisée (`audit_log`, chaîne d'intégrité SHA-256),
-  consultation et export réservés aux administrateurs.
-- **État** : fonctionnalités principales opérationnelles et testées localement ; déploiement
-  public à finaliser (voir `LIVRABLES_BD1/08_DEPLOIEMENT/` et `PROJECT_EXECUTION_STATUS.md`).
+- **Journal d'audit** : traçabilité centralisée (`audit_log`, chaîne d'intégrité SHA-256), consultation/export réservés aux administrateurs.
+- **Contexte académique** : livrables BD1 conservés dans `LIVRABLES_BD1/` (voir `docs/FASO_BARA/ACADEMIC_COMPLIANCE.md`).
+- **État** : fonctionnalités principales opérationnelles et testées localement/CI ; validation publique interactive complète réservée (voir `docs/FASO_BARA/FINAL_RELEASE_REPORT.md`).
 
 ## Prérequis
 - Python 3.10+
