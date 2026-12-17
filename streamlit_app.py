@@ -386,47 +386,50 @@ def _set_authenticated_session(row, db=None) -> None:
 
 def login_view() -> None:
     st.markdown(
-        f"""
-        <div style="background:linear-gradient(135deg,#0B1F33 0%,#163A5F 55%,#1E5EFF 100%);border-radius:20px;padding:28px 28px 22px 28px;color:#fff;margin-bottom:14px;box-shadow:0 10px 30px rgba(11,31,51,.18);">
-          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-            <div style="width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#1E5EFF,#06B6D4);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.1rem;">FB</div>
-            <div>
-              <div style="font-size:1.8rem;font-weight:800;line-height:1.1;">FASO-BARA</div>
-              <div style="color:#D7E6F7;margin-top:4px;">Organisez. Collaborez. Avancez.</div>
-            </div>
-          </div>
-          <p style="margin:14px 0 0 0;color:#D7E6F7;max-width:900px;line-height:1.6;">Plateforme collaborative de gestion du travail, des projets, des équipes et des organisations. Centralisez vos espaces, suivez vos tâches, collaborez en sécurité et pilotez l'avancement avec des indicateurs réels.</p>
-          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px;">
-            <div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;"><div style="font-weight:700;">Espaces & organisations</div><div style="font-size:.8rem;color:#D7E6F7;margin-top:4px;">Données isolées par organisation.</div></div>
-            <div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;"><div style="font-weight:700;">Projets & tâches</div><div style="font-size:.8rem;color:#D7E6F7;margin-top:4px;">Planification, statuts, priorités, Kanban.</div></div>
-            <div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;"><div style="font-weight:700;">Collaboration</div><div style="font-size:.8rem;color:#D7E6F7;margin-top:4px;">Commentaires, documents, notifications.</div></div>
-            <div style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;"><div style="font-weight:700;">Sécurité</div><div style="font-size:.8rem;color:#D7E6F7;margin-top:4px;">RBAC, audit, sessions protégées.</div></div>
-          </div>
-          <div style="margin-top:10px;font-size:.72rem;color:#C7D8EA;">Version : {html.escape(APP_BUILD_VERSION)} · Démo/production: utilisez des comptes autorisés. Aucune donnée fictive n'est affichée.</div>
-        </div>
+        """
+        <style>
+        .auth-shell { max-width: 460px; margin: 4.5rem auto 1.5rem auto; }
+        .auth-brand { display:flex; align-items:center; gap:10px; margin-bottom: 28px; }
+        .auth-mark { width:36px; height:36px; border-radius:10px; background:#243B53; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:.82rem; letter-spacing:.02em; }
+        .auth-name { font-size:1rem; font-weight:700; color:#111827; letter-spacing:-0.01em; }
+        .auth-title { font-size:1.75rem; font-weight:700; color:#111827; line-height:1.2; margin:0 0 8px 0; letter-spacing:-0.02em; }
+        .auth-sub { color:#6B7280; font-size:.95rem; margin:0 0 24px 0; line-height:1.5; }
+        .auth-footer { text-align:center; color:#9CA3AF; font-size:.75rem; margin-top: 28px; padding-top: 18px; border-top:1px solid #ECEFF3; }
+        /* calm the auth form */
+        div[data-testid="stForm"] { border:1px solid #E7EAF0; border-radius:14px; padding: 20px 20px 8px 20px; background:#FFFFFF; box-shadow: 0 1px 2px rgba(16,24,40,.03); }
+        div[data-testid="stTextInput"] input { border-radius:10px; }
+        .stTabs [data-baseweb="tab-list"] { gap: 0; background: transparent; border-bottom:1px solid #E7EAF0; }
+        .stTabs [data-baseweb="tab"] { padding: 10px 2px; margin-right: 22px; font-size:.9rem; color:#6B7280; background:transparent; }
+        .stTabs [aria-selected="true"] { color:#111827 !important; font-weight:600; box-shadow: inset 0 -2px 0 #243B53; }
+        .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] { display:none; }
+        button[kind="primaryFormSubmit"], div[data-testid="stFormSubmitButton"] button { border-radius:10px !important; font-weight:600 !important; min-height:44px; }
+        @media (max-width: 640px) { .auth-shell { margin: 1.5rem auto 1rem auto; } .auth-title { font-size:1.45rem; } }
+        </style>
         """,
         unsafe_allow_html=True,
     )
-    left, center, right = st.columns([1, 1.6, 1])
+    left, center, right = st.columns([1.2, 1.2, 1.2])
     with center:
+        st.markdown('<div class="auth-shell">', unsafe_allow_html=True)
         st.markdown(
-            f"""<div class="login-brand">
-                <div class="logo">FB</div>
-                <h2>Accès sécurisé</h2>
-                <p>Connectez-vous ou créez votre compte pour accéder à votre espace FASO-BARA.</p>
-            </div>""",
+            """
+            <div class="auth-brand">
+              <div class="auth-mark">FB</div>
+              <div class="auth-name">FASO-BARA</div>
+            </div>
+            """,
             unsafe_allow_html=True,
         )
         tab_login, tab_signup = st.tabs(["Connexion", "Créer un compte"])
 
         with tab_login:
-            st.markdown("#### Connexion")
-            st.caption("Accédez à votre espace avec votre adresse e-mail et votre mot de passe.")
+            st.markdown('<div style="height:10px"></div>', unsafe_allow_html=True)
+            st.markdown('<h1 class="auth-title">Bienvenue sur FASO-BARA</h1><p class="auth-sub">Connectez-vous à votre espace de travail.</p>', unsafe_allow_html=True)
             show_login_pw = st.toggle("Afficher le mot de passe", key="show_login_pw")
             with st.form("login_form"):
                 email = st.text_input("Email", autocomplete="username", placeholder="nom@exemple.com")
                 password = st.text_input("Mot de passe", type="default" if show_login_pw else "password", autocomplete="current-password")
-                submitted = st.form_submit_button("Se connecter", width="stretch")
+                submitted = st.form_submit_button("Se connecter", type="primary", width="stretch")
             if submitted:
                 db = get_session()
                 try:
@@ -476,8 +479,8 @@ def login_view() -> None:
                     db.close()
 
         with tab_signup:
-            st.markdown("#### Créer un compte")
-            st.caption("Créez votre compte membre. L'accès administrateur est attribué uniquement par un administrateur.")
+            st.markdown('<div style="height:10px"></div>', unsafe_allow_html=True)
+            st.markdown('<h1 class="auth-title">Créer votre compte</h1><p class="auth-sub">Commencez à organiser votre travail avec FASO-BARA.</p>', unsafe_allow_html=True)
             show_signup_pw = st.toggle("Afficher les mots de passe", key="show_signup_pw")
             with st.form("signup_form"):
                 s_prenom = st.text_input("Prénom *", max_chars=100)
@@ -485,7 +488,7 @@ def login_view() -> None:
                 s_email = st.text_input("Email *", max_chars=150, placeholder="nom@exemple.com")
                 s_pwd = st.text_input("Mot de passe *", type="default" if show_signup_pw else "password", help="8 caractères minimum, avec minuscule, majuscule et chiffre.")
                 s_pwd2 = st.text_input("Confirmer le mot de passe *", type="default" if show_signup_pw else "password")
-                submitted_signup = st.form_submit_button("Créer mon compte", width="stretch")
+                submitted_signup = st.form_submit_button("Créer mon compte", type="primary", width="stretch")
             if submitted_signup:
                 errors = []
                 if not (s_prenom or "").strip() or not (s_nom or "").strip() or not (s_email or "").strip():
@@ -530,7 +533,8 @@ def login_view() -> None:
                     finally:
                         db.close()
 
-        st.caption("Accès réservé aux comptes autorisés. Les mots de passe sont protégés par une empreinte sécurisée (jamais stockés en clair).")
+        st.markdown('<div class="auth-footer">© 2026 FASO-BARA</div>', unsafe_allow_html=True)
+        st.markdown('</div>', unsafe_allow_html=True)
 
 
 def logout() -> None:
