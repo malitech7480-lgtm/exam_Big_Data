@@ -770,6 +770,56 @@ def page_dashboard() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Mon espace (SaaS onboarding)
+# ---------------------------------------------------------------------------
+def page_mon_espace() -> None:
+    page_header("Mon espace de travail", "Créez ou consultez l'espace de votre organisation (isolation des données par organisation).")
+    db = get_session()
+    try:
+        uid = current_uid()
+        org_ids = svc.user_org_ids(db, uid)
+        if not org_ids and not is_admin():
+            st.info("Vous n'appartenez encore à aucun espace de travail. Créez votre organisation pour commencer.")
+            with st.form("create_workspace"):
+                org_name = st.text_input("Nom de l'organisation / espace *", max_chars=150)
+                org_type = st.selectbox("Type *", svc.ORG_TYPES)
+                team_name = st.text_input("Nom de l'équipe principale (optionnel)", max_chars=150, placeholder="Équipe principale")
+                desc = st.text_area("Description (optionnel)")
+                if st.form_submit_button("Créer mon espace", width="stretch"):
+                    try:
+                        out = svc.create_workspace_for_user(db, uid, org_name, org_type=org_type, org_description=desc, team_name=team_name)
+                        audit_event(db, "ORG_CREATED", "ORGANISATION", entity_type="organisation", entity_id=out["organization_id"], organization_id=out["organization_id"], description=f"Création d'espace de travail « {org_name.strip()} ».")
+                        audit_event(db, "TEAM_CREATED", "ORGANISATION", entity_type="equipe", entity_id=out["team_id"], organization_id=out["organization_id"], description="Création de l'équipe principale de l'espace.")
+                        audit_event(db, "TEAM_MEMBER_ADDED", "ORGANISATION", entity_type="equipe", entity_id=out["team_id"], organization_id=out["organization_id"], description="Ajout du créateur à l'équipe principale.", new_values={"id_utilisateur": uid})
+                        db.commit()
+                        if out.get("role") and out["role"] != st.session_state.user_role:
+                            st.session_state.user_role = out["role"]
+                        st.success("Espace créé. Vous pouvez maintenant créer des projets et des tâches.")
+                        st.rerun()
+                    except Exception as ex:
+                        db.rollback(); show_error("Création de l'espace impossible.", ex)
+            st.caption("Rôle attribué après création d'un premier espace : CHEF_PROJET (jamais ADMIN).")
+            return
+
+        if is_admin() and not org_ids:
+            st.info("Compte administrateur global : vous pouvez gérer toutes les organisations depuis le menu Organisations.")
+            orgs = db.execute(text("SELECT id_organisation, nom, type_organisation, email, telephone FROM organisation ORDER BY nom")).fetchall()
+        else:
+            orgs = db.execute(text("SELECT id_organisation, nom, type_organisation, email, telephone FROM organisation WHERE id_organisation IN " + svc.sql_id_list(org_ids) + " ORDER BY nom")).fetchall()
+        st.dataframe([{ "ID":o[0], "Nom":o[1], "Type":o[2], "Email":o[3] or "", "Téléphone":o[4] or "" } for o in orgs], width="stretch", hide_index=True)
+        st.caption("Les données affichées sont limitées à votre/vos organisation(s).")
+        # résumé rapide
+        pids = visible_project_ids(db)
+        tids = visible_task_ids(db)
+        c1,c2,c3 = st.columns(3)
+        c1.metric("Projets visibles", len(pids)); c2.metric("Tâches visibles", len(tids)); c3.metric("Organisations", len(orgs))
+    except Exception as ex:
+        show_error("Chargement de l'espace impossible.", ex)
+    finally:
+        db.close()
+
+
+# ---------------------------------------------------------------------------
 # Organisations (administrateur)
 # ---------------------------------------------------------------------------
 def page_organisations() -> None:
@@ -2922,6 +2972,7 @@ def page_rapports() -> None:
 
 PAGES = {
     "Tableau de bord": page_dashboard,
+    "Mon espace": page_mon_espace,
     "Projets": page_projets,
     "Tâches": page_taches,
     "Équipes": page_equipes,
@@ -2962,7 +3013,7 @@ def render_sidebar() -> str:
         finally:
             db.close()
         st.caption(f"Espace : {orgs_label}")
-        menu = ["Tableau de bord", "Projets", "Tâches", "Équipes", "Documents", "Activités / Journal", "Notifications", "Recherche", "Rapports"]
+        menu = ["Tableau de bord", "Mon espace", "Projets", "Tâches", "Équipes", "Documents", "Activités / Journal", "Notifications", "Recherche", "Rapports"]
         if is_admin():
             menu += ["Organisations", "Utilisateurs (admin)", "Journal d'audit"]
         menu += ["Changer mot de passe"]

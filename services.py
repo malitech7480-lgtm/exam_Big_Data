@@ -271,6 +271,24 @@ def user_can_manage_org(db: Session, user_id: int, role: str, org_id: int) -> bo
     return int(org_id) in user_org_ids(db, user_id)
 
 
+def require_org_access(db: Session, user_id: int, role: str, org_id: int) -> int:
+    """Retourne org_id si accessible, sinon lève PermissionDenied (jamais faire confiance à l'UI)."""
+    oid = int(org_id)
+    if is_admin_role(role):
+        exists = _fetchone(db, "SELECT id_organisation FROM organisation WHERE id_organisation=:id", {"id": oid})
+        if not exists:
+            raise ValidationError("Organisation introuvable.")
+        return oid
+    if oid not in user_org_ids(db, int(user_id)):
+        raise PermissionDenied("Accès refusé à cette organisation.")
+    return oid
+
+
+def assert_same_org(org_a: int | None, org_b: int | None) -> None:
+    if org_a is None or org_b is None or int(org_a) != int(org_b):
+        raise PermissionDenied("Accès refusé: ressources d'organisations différentes.")
+
+
 def user_can_manage_team(db: Session, user_id: int, role: str, team_id: int) -> bool:
     row = _fetchone(db, "SELECT id_organisation FROM equipe WHERE id_equipe = :eid", {"eid": int(team_id)})
     return bool(row) and user_can_manage_org(db, user_id, role, int(row[0]))
@@ -491,6 +509,55 @@ def create_user(
         },
     )
     return int(result.lastrowid)
+
+
+def create_workspace_for_user(
+    db: Session,
+    user_id: int,
+    org_name: str,
+    org_type: str = "INSTITUTION_PUBLIQUE",
+    org_description: str | None = None,
+    team_name: str | None = None,
+) -> dict:
+    """Crée une organisation + équipe par défaut et rattache l'utilisateur.
+
+    Règle SaaS sûre: autorisé si l'utilisateur n'appartient à aucune organisation.
+    Promotion de rôle: MEMBRE -> CHEF_PROJET (jamais ADMIN). Aucun effet sur ADMIN.
+    """
+    uid = int(user_id)
+    if user_org_ids(db, uid):
+        raise ValidationError("Vous appartenez déjà à un espace de travail.")
+    row = _fetchone(db, "SELECT role, actif FROM utilisateur WHERE id_utilisateur=:uid", {"uid": uid})
+    if not row:
+        raise ValidationError("Utilisateur introuvable.")
+    role, actif = str(row[0]), int(row[1])
+    if not actif:
+        raise PermissionDenied("Compte inactif.")
+    if role not in (ROLE_MEMBRE, ROLE_CHEF):
+        # ADMIN sans org: on permet la création mais sans changer le rôle
+        pass
+    name = clean_text(org_name, max_length=150, required=True)
+    if org_type not in ORG_TYPES:
+        raise ValidationError("Type d'organisation invalide.")
+    team = clean_text(team_name, max_length=150) or f"Équipe principale - {name[:120]}"
+    org_res = _execute(
+        db,
+        "INSERT INTO organisation (nom, type_organisation, description) VALUES (:nom,:typ,:desc)",
+        {"nom": name, "typ": org_type, "desc": clean_text(org_description, max_length=5000)},
+    )
+    org_id = int(org_res.lastrowid)
+    team_res = _execute(
+        db,
+        "INSERT INTO equipe (nom_equipe, description, id_organisation) VALUES (:nom,:desc,:org)",
+        {"nom": team, "desc": "Équipe créée automatiquement lors de la création de l'espace.", "org": org_id},
+    )
+    team_id = int(team_res.lastrowid)
+    _execute(db, "INSERT INTO equipe_membre (id_equipe, id_utilisateur) VALUES (:eid,:uid)", {"eid": team_id, "uid": uid})
+    new_role = role
+    if role == ROLE_MEMBRE:
+        _execute(db, "UPDATE utilisateur SET role=:role WHERE id_utilisateur=:uid", {"role": ROLE_CHEF, "uid": uid})
+        new_role = ROLE_CHEF
+    return {"organization_id": org_id, "team_id": team_id, "role": new_role}
 
 
 def set_user_active(db: Session, user_id: int, active: bool) -> None:
