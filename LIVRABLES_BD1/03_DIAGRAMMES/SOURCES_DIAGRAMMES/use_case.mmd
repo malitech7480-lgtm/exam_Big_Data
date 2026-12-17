@@ -1,0 +1,44 @@
+flowchart LR
+    Visiteur((Visiteur))
+    Admin((Administrateur))
+    Chef((Chef de projet))
+    Membre((Membre))
+    subgraph FASO-BARA
+      UC1([S'inscrire])
+      UC2([Se connecter])
+      UC3([Gerer organisations])
+      UC4([Gerer utilisateurs])
+      UC5([Creer equipe / espace])
+      UC6([Gerer projets])
+      UC7([Gerer taches])
+      UC8([Affecter membres])
+      UC9([Commenter / journaliser])
+      UC10([Gerer documents])
+      UC11([Consulter notifications])
+      UC12([Consulter dashboard / rapports])
+      UC13([Se deconnecter])
+    end
+    Visiteur --> UC1
+    Admin --> UC2
+    Chef --> UC2
+    Membre --> UC2
+    Admin --> UC3
+    Admin --> UC4
+    Admin --> UC5
+    Chef --> UC5
+    Chef --> UC6
+    Chef --> UC7
+    Chef --> UC8
+    Membre --> UC7
+    Membre --> UC9
+    Chef --> UC9
+    Membre --> UC10
+    Chef --> UC10
+    Membre --> UC11
+    Chef --> UC11
+    Admin --> UC12
+    Chef --> UC12
+    Membre --> UC12
+    Admin --> UC13
+    Chef --> UC13
+    Membre --> UC13

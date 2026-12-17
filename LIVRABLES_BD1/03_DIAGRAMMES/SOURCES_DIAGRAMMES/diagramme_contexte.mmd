@@ -1,0 +1,7 @@
+flowchart LR
+    A[Administrateur] -->|gere organisations, comptes, roles, supervision| S((FASO-BARA\nPlateforme de gestion))
+    C[Chef de projet] -->|cree projets, taches, affectations, suivi| S
+    M[Membre] -->|execute taches, commente, depose documents| S
+    S -->|notifications, tableaux de bord, rapports| A
+    S -->|avancement, activites, alertes| C
+    S -->|taches assignees, notifications, historique| M

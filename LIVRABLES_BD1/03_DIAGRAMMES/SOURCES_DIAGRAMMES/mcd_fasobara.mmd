@@ -1,0 +1,127 @@
+erDiagram
+  ORGANISATION ||--o{ EQUIPE : "rattache"
+  EQUIPE ||--o{ EQUIPE_MEMBRE : "compose"
+  UTILISATEUR ||--o{ EQUIPE_MEMBRE : "appartient"
+  EQUIPE ||--o{ PROJET : "porte"
+  PROJET ||--o{ PROJET_UTILISATEUR : "associe"
+  UTILISATEUR ||--o{ PROJET_UTILISATEUR : "participe"
+  PROJET ||--o{ TACHE : "contient"
+  TACHE ||--o{ TACHE_ASSIGNEE : "affecte"
+  UTILISATEUR ||--o{ TACHE_ASSIGNEE : "realise"
+  TACHE ||--o{ ACTIVITE : "journalise"
+  UTILISATEUR ||--o{ ACTIVITE : "produit"
+  UTILISATEUR ||--o{ DOCUMENT : "depose"
+  PROJET ||--o{ DOCUMENT : "reference"
+  TACHE ||--o{ DOCUMENT : "reference"
+  UTILISATEUR ||--o{ NOTIFICATION : "recoit"
+  DOCUMENT ||--|| DOCUMENT_BLOB : "stocke"
+  UTILISATEUR ||--o{ AUDIT_LOG : "declenche"
+  ORGANISATION ||--o{ AUDIT_LOG : "concerne"
+
+  ORGANISATION {
+    bigint id_organisation PK
+    varchar nom
+    varchar type_organisation
+    text description
+    varchar email
+    varchar telephone
+  }
+  UTILISATEUR {
+    bigint id_utilisateur PK
+    varchar nom
+    varchar prenom
+    varchar email UK
+    varchar telephone
+    varchar mot_de_passe_hash
+    varchar role
+    datetime date_inscription
+    boolean actif
+  }
+  EQUIPE {
+    bigint id_equipe PK
+    varchar nom_equipe
+    text description
+    bigint id_organisation FK
+  }
+  EQUIPE_MEMBRE {
+    bigint id_equipe PK_FK
+    bigint id_utilisateur PK_FK
+    datetime date_adhesion
+  }
+  PROJET {
+    bigint id_projet PK
+    varchar titre
+    text description
+    decimal budget_alloue
+    date date_debut
+    date date_fin_prevue
+    varchar statut
+    varchar priorite
+    bigint id_equipe FK
+  }
+  PROJET_UTILISATEUR {
+    bigint id_projet PK_FK
+    bigint id_utilisateur PK_FK
+    varchar role_projet
+    datetime date_association
+  }
+  TACHE {
+    bigint id_tache PK
+    varchar titre
+    text description
+    date date_debut_prevue
+    date date_fin_prevue
+    decimal avancement
+    varchar statut
+    varchar priorite
+    bigint id_projet FK
+  }
+  TACHE_ASSIGNEE {
+    bigint id_tache PK_FK
+    bigint id_utilisateur PK_FK
+    datetime date_affectation
+  }
+  ACTIVITE {
+    bigint id_activite PK
+    bigint id_tache FK
+    bigint id_utilisateur FK
+    varchar type_activite
+    text description
+    datetime date_heure
+  }
+  DOCUMENT {
+    bigint id_document PK
+    varchar nom_fichier
+    varchar type_mime
+    bigint taille_octets
+    text chemin_stockage
+    datetime date_upload
+    bigint id_utilisateur FK
+    bigint id_projet FK_nullable
+    bigint id_tache FK_nullable
+  }
+  DOCUMENT_BLOB {
+    bigint id_document PK_FK
+    longblob contenu
+    char sha256
+  }
+  NOTIFICATION {
+    bigint id_notification PK
+    bigint id_utilisateur FK
+    text message
+    varchar type_notification
+    varchar statut_lecture
+    datetime date_creation
+  }
+  AUDIT_LOG {
+    bigint id PK
+    char event_id UK
+    bigint user_id FK_nullable
+    bigint organization_id FK_nullable
+    varchar action
+    varchar event_category
+    varchar entity_type
+    bigint entity_id
+    text description
+    datetime created_at
+  }
