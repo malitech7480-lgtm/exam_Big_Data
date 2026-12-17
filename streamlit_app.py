@@ -46,7 +46,7 @@ def get_build_version() -> str:
 APP_BUILD_VERSION = get_build_version()
 
 st.set_page_config(
-    page_title="Plateforme Projets - BD1",
+    page_title="FASO-BARA — Gestion collaborative",
     layout="wide",
     page_icon="📊",
     initial_sidebar_state="expanded",
@@ -140,7 +140,7 @@ def page_header(title: str, caption: str = "") -> None:
     meta = f"{html.escape(str(st.session_state.user_role))} · {html.escape(str(st.session_state.user_prenom))} {html.escape(str(st.session_state.user_nom))}"
     st.markdown(
         f"""<div class="topbar"><div><div class="topbar-sub">{html.escape(str(caption))}</div></div>
-        <div class="topbar-meta">EXAM BIG DATA<br>{meta}</div></div>""",
+        <div class="topbar-meta">FASO-BARA<br>{meta}</div></div>""",
         unsafe_allow_html=True)
 
 
@@ -390,8 +390,9 @@ def login_view() -> None:
         st.markdown(
             f"""<div class="login-brand">
                 <div class="logo">GP</div>
-                <h2>EXAM BIG DATA</h2>
-                <p>Espace sécurisé de gestion des organisations, projets et tâches</p>
+                <h2>FASO-BARA</h2>
+                <p>Organisez. Collaborez. Avancez.</p>
+                <p style="margin-top:4px;font-size:.82rem;color:#6b7280;">Plateforme collaborative de gestion du travail, des projets et des équipes</p>
                 <p style="margin-top:8px;font-size:.72rem;color:#6b7280;">Version : {APP_BUILD_VERSION}</p>
             </div>""",
             unsafe_allow_html=True,
@@ -498,7 +499,7 @@ def login_view() -> None:
                             )
                             db.commit()
                             _set_authenticated_session(row)
-                            st.success("Compte créé avec succès. Bienvenue sur EXAM BIG DATA.")
+                            st.success("Compte créé avec succès. Bienvenue sur FASO-BARA.")
                             st.rerun()
                         else:
                             db.commit()
@@ -2939,8 +2940,8 @@ PAGES = {
 def render_sidebar() -> str:
     with st.sidebar:
         st.markdown(
-            """<div class="brand"><div class="brand-mark"><div class="brand-logo">EB</div>
-            <div><div class="brand-name">EXAM BIG DATA</div><div class="brand-sub">Plateforme de gestion de projets</div></div></div></div>""",
+            """<div class="brand"><div class="brand-mark"><div class="brand-logo">FB</div>
+            <div><div class="brand-name">FASO-BARA</div><div class="brand-sub">Organisez. Collaborez. Avancez.</div></div></div></div>""",
             unsafe_allow_html=True)
         st.markdown(
             f"""<div class="user-pill"><div class="name">{html.escape(str(st.session_state.user_prenom))} {html.escape(str(st.session_state.user_nom))}</div>
