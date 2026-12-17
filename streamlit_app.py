@@ -372,116 +372,144 @@ def require_login() -> None:
 # ---------------------------------------------------------------------------
 # Authentification
 # ---------------------------------------------------------------------------
+def _set_authenticated_session(row, db=None) -> None:
+    st.session_state.user_id = int(row[0])
+    st.session_state.user_nom = row[1]
+    st.session_state.user_prenom = row[2]
+    st.session_state.user_email = row[3]
+    st.session_state.user_role = row[5]
+    st.session_state.login_time = time.time()
+    st.session_state.session_token = uuid.uuid4().hex
+    st.session_state.login_attempts = 0
+    st.session_state.login_locked_until = 0.0
+
+
 def login_view() -> None:
-    left, center, right = st.columns([1, 1.4, 1])
+    left, center, right = st.columns([1, 1.6, 1])
     with center:
         st.markdown(
             f"""<div class="login-brand">
                 <div class="logo">GP</div>
-                <h2>Gestion Projets</h2>
-                <p>Plateforme nationale de gestion des projets, tâches et activités</p>
+                <h2>EXAM BIG DATA</h2>
+                <p>Espace sécurisé de gestion des organisations, projets et tâches</p>
                 <p style="margin-top:8px;font-size:.72rem;color:#6b7280;">Version : {APP_BUILD_VERSION}</p>
             </div>""",
             unsafe_allow_html=True,
         )
-        with st.form("login_form"):
-            email = st.text_input("Email", autocomplete="username")
-            password = st.text_input("Mot de passe", type="password", autocomplete="current-password")
-            submitted = st.form_submit_button("Se connecter", width="stretch")
-        if submitted:
-            db = get_session()
-            try:
-                locked, remaining, _failures = svc.login_is_locked(db, email)
-                if locked:
-                    audit_event(
-                        db, "LOGIN_BLOCKED", "AUTH", entity_type="utilisateur",
-                        description="Tentative de connexion pendant le verrouillage temporaire.",
-                        status="DENIED", failure_reason="Trop de tentatives échouées",
-                        user_id=None,
-                    )
-                    db.commit()
-                    minutes = max(1, (int(remaining) + 59) // 60)
-                    st.error(f"Trop de tentatives. Réessayez dans {minutes} minute(s).")
-                else:
-                    row = svc.authenticate(db, email, password)
-                    if not row:
-                        svc.record_login_attempt(db, email, False)
-                        existing = svc.get_user_by_email(db, email)
-                        existing_id = int(existing[0]) if existing else None
+        tab_login, tab_signup = st.tabs(["Connexion", "Créer un compte"])
+
+        with tab_login:
+            st.markdown("#### Connexion")
+            st.caption("Accédez à votre espace avec votre adresse e-mail et votre mot de passe.")
+            show_login_pw = st.toggle("Afficher le mot de passe", key="show_login_pw")
+            with st.form("login_form"):
+                email = st.text_input("Email", autocomplete="username", placeholder="nom@exemple.com")
+                password = st.text_input("Mot de passe", type="default" if show_login_pw else "password", autocomplete="current-password")
+                submitted = st.form_submit_button("Se connecter", width="stretch")
+            if submitted:
+                db = get_session()
+                try:
+                    locked, remaining, _failures = svc.login_is_locked(db, email)
+                    if locked:
                         audit_event(
-                            db, "LOGIN_FAILED", "AUTH", entity_type="utilisateur",
-                            entity_id=existing_id, user_id=existing_id,
-                            description="Échec de connexion (identifiants invalides ou compte désactivé).",
-                            status="FAILURE", failure_reason="Identifiants invalides ou compte désactivé",
+                            db, "LOGIN_BLOCKED", "AUTH", entity_type="utilisateur",
+                            description="Tentative de connexion pendant le verrouillage temporaire.",
+                            status="DENIED", failure_reason="Trop de tentatives échouées", user_id=None,
                         )
                         db.commit()
-                        st.error("Identifiants invalides ou compte désactivé.")
+                        minutes = max(1, (int(remaining) + 59) // 60)
+                        st.error(f"Trop de tentatives. Réessayez dans {minutes} minute(s).")
                     else:
-                        svc.record_login_attempt(db, email, True)
-                        svc.clear_login_attempts(db, email)
-                        org_ids = svc.user_org_ids(db, int(row[0]))
-                        audit_event(
-                            db, "LOGIN_SUCCESS", "AUTH", entity_type="utilisateur",
-                            entity_id=int(row[0]), user_id=int(row[0]),
-                            organization_id=org_ids[0] if org_ids else None,
-                            description="Connexion réussie.",
-                        )
-                        db.commit()
-                        st.session_state.user_id = int(row[0])
-                        st.session_state.user_nom = row[1]
-                        st.session_state.user_prenom = row[2]
-                        st.session_state.user_email = row[3]
-                        st.session_state.user_role = row[5]
-                        st.session_state.login_time = time.time()
-                        st.session_state.session_token = uuid.uuid4().hex
-                        st.session_state.login_attempts = 0
-                        st.session_state.login_locked_until = 0.0
-                        st.success("Connexion réussie.")
-                        st.rerun()
-            except Exception as ex:
-                db.rollback()
-                show_error("Connexion à la base impossible.", ex)
-                st.stop()
-            finally:
-                db.close()
-        st.divider()
-        with st.expander("Créer un compte"):
-            with st.form("signup_form"):
-                s_nom = st.text_input("Nom *", max_chars=100)
-                s_prenom = st.text_input("Prénom *", max_chars=100)
-                s_email = st.text_input("Email *", max_chars=150)
-                s_pwd = st.text_input("Mot de passe (8 min., minuscule + majuscule + chiffre)", type="password")
-                s_pwd2 = st.text_input("Confirmer le mot de passe *", type="password")
-                if st.form_submit_button("S'inscrire"):
-                    if s_pwd != s_pwd2:
-                        st.error("La confirmation du mot de passe ne correspond pas.")
-                    elif (
-                        len(s_pwd) < 8
-                        or not any(c.islower() for c in s_pwd)
-                        or not any(c.isupper() for c in s_pwd)
-                        or not any(c.isdigit() for c in s_pwd)
-                    ):
-                        st.error("Le mot de passe doit contenir au moins 8 caractères, une minuscule, une majuscule et un chiffre.")
-                    else:
-                        db = get_session()
-                        try:
-                            new_id = svc.create_user(db, s_nom, s_prenom, s_email, s_pwd)
+                        row = svc.authenticate(db, email, password)
+                        if not row:
+                            svc.record_login_attempt(db, email, False)
+                            existing = svc.get_user_by_email(db, email)
+                            existing_id = int(existing[0]) if existing else None
                             audit_event(
-                                db, "SIGNUP", "AUTH", entity_type="utilisateur",
-                                entity_id=int(new_id), user_id=int(new_id),
-                                description="Création de compte via le formulaire public.",
+                                db, "LOGIN_FAILED", "AUTH", entity_type="utilisateur",
+                                entity_id=existing_id, user_id=existing_id,
+                                description="Échec de connexion (identifiants invalides ou compte désactivé).",
+                                status="FAILURE", failure_reason="Identifiants invalides ou compte désactivé",
                             )
                             db.commit()
-                            st.success(f"Compte créé (ID {new_id}). Vous pouvez maintenant vous connecter avec votre email et votre mot de passe.")
-                        except Exception as ex:
-                            db.rollback()
-                            show_error("Inscription impossible.", ex)
-                        finally:
-                            db.close()
-        st.caption(
-            "Accès réservé aux comptes actifs. Les mots de passe sont stockés sous forme "
-            "d'empreinte (Werkzeug PBKDF2), jamais en clair."
-        )
+                            st.error("Identifiants invalides ou compte désactivé.")
+                        else:
+                            svc.record_login_attempt(db, email, True)
+                            svc.clear_login_attempts(db, email)
+                            org_ids = svc.user_org_ids(db, int(row[0]))
+                            audit_event(
+                                db, "LOGIN_SUCCESS", "AUTH", entity_type="utilisateur",
+                                entity_id=int(row[0]), user_id=int(row[0]),
+                                organization_id=org_ids[0] if org_ids else None,
+                                description="Connexion réussie.",
+                            )
+                            db.commit()
+                            _set_authenticated_session(row)
+                            st.success("Connexion réussie. Redirection vers votre espace...")
+                            st.rerun()
+                except Exception as ex:
+                    db.rollback()
+                    show_error("Connexion impossible pour le moment.", ex)
+                    st.stop()
+                finally:
+                    db.close()
+
+        with tab_signup:
+            st.markdown("#### Créer un compte")
+            st.caption("Créez votre compte membre. L'accès administrateur est attribué uniquement par un administrateur.")
+            show_signup_pw = st.toggle("Afficher les mots de passe", key="show_signup_pw")
+            with st.form("signup_form"):
+                s_prenom = st.text_input("Prénom *", max_chars=100)
+                s_nom = st.text_input("Nom *", max_chars=100)
+                s_email = st.text_input("Email *", max_chars=150, placeholder="nom@exemple.com")
+                s_pwd = st.text_input("Mot de passe *", type="default" if show_signup_pw else "password", help="8 caractères minimum, avec minuscule, majuscule et chiffre.")
+                s_pwd2 = st.text_input("Confirmer le mot de passe *", type="default" if show_signup_pw else "password")
+                submitted_signup = st.form_submit_button("Créer mon compte", width="stretch")
+            if submitted_signup:
+                errors = []
+                if not (s_prenom or "").strip() or not (s_nom or "").strip() or not (s_email or "").strip():
+                    errors.append("Veuillez renseigner le prénom, le nom et l'adresse e-mail.")
+                if s_pwd != s_pwd2:
+                    errors.append("La confirmation du mot de passe ne correspond pas.")
+                if len(s_pwd) < 8 or not any(c.islower() for c in s_pwd) or not any(c.isupper() for c in s_pwd) or not any(c.isdigit() for c in s_pwd):
+                    errors.append("Le mot de passe doit contenir au moins 8 caractères, une minuscule, une majuscule et un chiffre.")
+                if errors:
+                    for err in errors:
+                        st.error(err)
+                else:
+                    db = get_session()
+                    try:
+                        # Rôle attribué côté serveur: MEMBRE (jamais admin via inscription publique)
+                        new_id = svc.create_user(db, s_nom, s_prenom, s_email, s_pwd, role=svc.ROLE_MEMBRE)
+                        row = svc.get_user_by_email(db, s_email)
+                        audit_event(
+                            db, "SIGNUP", "AUTH", entity_type="utilisateur",
+                            entity_id=int(new_id), user_id=int(new_id),
+                            description="Création de compte via le formulaire public.",
+                        )
+                        # connexion automatique uniquement si compte actif (règle métier actuelle: actif=1)
+                        if row and int(row[6]) == 1:
+                            org_ids = svc.user_org_ids(db, int(row[0]))
+                            audit_event(
+                                db, "LOGIN_SUCCESS", "AUTH", entity_type="utilisateur",
+                                entity_id=int(row[0]), user_id=int(row[0]),
+                                organization_id=org_ids[0] if org_ids else None,
+                                description="Connexion automatique après inscription.",
+                            )
+                            db.commit()
+                            _set_authenticated_session(row)
+                            st.success("Compte créé avec succès. Bienvenue sur EXAM BIG DATA.")
+                            st.rerun()
+                        else:
+                            db.commit()
+                            st.info("Compte créé. Votre compte est en attente d'activation par un administrateur avant la connexion.")
+                    except Exception as ex:
+                        db.rollback()
+                        show_error("Inscription impossible.", ex)
+                    finally:
+                        db.close()
+
+        st.caption("Accès réservé aux comptes autorisés. Les mots de passe sont protégés par une empreinte sécurisée (jamais stockés en clair).")
 
 
 def logout() -> None:

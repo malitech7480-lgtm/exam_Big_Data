@@ -99,7 +99,7 @@ def test_signup_form_present_on_login_page():
     assert any("Prénom *" in l for l in labels)
     assert any("Email *" in l for l in labels)
     btn_labels = [getattr(b, "label", "") for b in at.button]
-    assert any("S'inscrire" in l for l in btn_labels)
+    assert any(l in ("S'inscrire", "Créer mon compte") for l in btn_labels)
 
 
 def test_signup_creates_user(seeded):
@@ -109,13 +109,17 @@ def test_signup_creates_user(seeded):
     inputs["Nom *"].set_value("Nouveau")
     inputs["Prénom *"].set_value("Signe")
     inputs["Email *"].set_value("signe@test.local")
-    inputs["Mot de passe (8 min., minuscule + majuscule + chiffre)"].set_value("MotDePasse123!")
+    pw_key = "Mot de passe *" if "Mot de passe *" in inputs else "Mot de passe (8 min., minuscule + majuscule + chiffre)"
+    inputs[pw_key].set_value("MotDePasse123!")
     inputs["Confirmer le mot de passe *"].set_value("MotDePasse123!")
     for b in at.button:
-        if getattr(b, "label", "") == "S'inscrire":
+        if getattr(b, "label", "") in ("S'inscrire", "Créer mon compte"):
             b.click().run()
             break
     else:
-        pytest.fail("Bouton S'inscrire introuvable")
+        pytest.fail("Bouton d'inscription introuvable")
     assert not at.exception
-    assert any("Compte créé" in str(e.value) for e in at.success)
+    # inscription active => connexion automatique (ou message de création)
+    logged_in = any(getattr(t, "value", "") == "Tableau de bord" for t in at.title) or at.session_state.get("user_id") is not None
+    created_msg = any("Compte créé" in str(getattr(e, "value", "")) or "Bienvenue" in str(getattr(e, "value", "")) for e in at.success)
+    assert logged_in or created_msg
